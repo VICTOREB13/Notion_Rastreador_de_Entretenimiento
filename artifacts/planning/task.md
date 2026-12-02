@@ -38,7 +38,7 @@ tags: [proyecto, task_list, entretenimiento, vsa, tdd, nextjs]
 - [x] (quality-gate) [quality] Ejecutar pirámide de 3 niveles (`bun test`, `bun run typecheck`, `bun run web:build`, `bun run validate`, `bun run score:skills` 100/100) y auditoría interactiva Playwright MCP (<800 nodos DOM), sellando `audit_report.md` :: Verify: `bun run check:all`
 
 ### Fase 4: Release Engineering
-- [ ] (release-pipeline) [release] Actualizar versión a `2.7.0` en manifiestos, registrar notas en `changelog_v1.md`, extraer `dist/RELEASE_NOTES.md` por regex y publicar tag `v2.7.0` vía `gh release create` :: Verify: `bun run validate`
+- [x] (release-pipeline) [release] Actualizar versión a `2.7.0` en manifiestos, registrar notas en `changelog_v1.md`, extraer `dist/RELEASE_NOTES.md` por regex y publicar tag `v2.7.0` vía `gh release create` :: Verify: `bun run validate`
 
 ---
 

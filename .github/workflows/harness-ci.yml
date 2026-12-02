@@ -33,7 +33,12 @@ jobs:
           bun run db:push
 
       - name: 🧪 Run Harness Unit Tests
-        run: bun run test
+        run: |
+          if [ -f .agents/bunfig.toml ]; then
+            bun run test
+          else
+            bun test ./packages ./apps
+          fi
 
       - name: 📋 Validate Artifacts, Heuristics & SDD Contracts
         run: if [ -f scripts/validate_existing_artifacts.ts ]; then bun run validate; else echo "Harness validation skipped (internal methodology untracked in public repo)"; fi
