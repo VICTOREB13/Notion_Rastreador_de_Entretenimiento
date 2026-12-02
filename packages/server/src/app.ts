@@ -14,6 +14,21 @@ import { enrichController } from "./controllers/enrich.controller";
 import { backupController } from "./controllers/backup.controller";
 
 /**
+ * Estado de disponibilidad de la base de datos SQLite durante el arranque resiliente.
+ * Inicia en `true` para ejecuciones directas en tests; `index.ts` lo marca en `false`
+ * hasta completar `waitForDatabase({ requireSchema: true })`.
+ */
+let databaseReady = true;
+
+export function setDatabaseReady(ready: boolean): void {
+  databaseReady = ready;
+}
+
+export function isDatabaseReady(): boolean {
+  return databaseReady;
+}
+
+/**
  * Aplicación principal Hono que expone el contrato maestro AppType
  * para su consumo de extremo a extremo mediante Hono RPC (hc<AppType>).
  */
@@ -22,8 +37,34 @@ export const app = new Hono()
   .use("*", structuredLogger())
   .onError(errorHandler)
   .get("/healthz", async (c) => {
+    if (!databaseReady) {
+      return c.json(
+        {
+          status: "waiting_for_db",
+          dbReady: false,
+          timestamp: new Date().toISOString(),
+          uptime: process.uptime(),
+        },
+        503
+      );
+    }
+
     try {
-      await prisma.$queryRawUnsafe("SELECT 1;");
+      const tables = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='games';"
+      );
+      if (!Array.isArray(tables) || tables.length === 0) {
+        return c.json(
+          {
+            status: "waiting_for_db",
+            dbReady: false,
+            timestamp: new Date().toISOString(),
+            uptime: process.uptime(),
+          },
+          503
+        );
+      }
+
       return c.json({
         status: "ok",
         dbReady: true,
@@ -41,6 +82,19 @@ export const app = new Hono()
         503
       );
     }
+  })
+  .use("/api/*", async (c, next) => {
+    if (!databaseReady) {
+      return c.json(
+        {
+          success: false,
+          status: "waiting_for_db",
+          error: "Base de datos SQLite iniciándose, reintente en unos segundos.",
+        },
+        503
+      );
+    }
+    return next();
   })
   .basePath("/api")
   .route("/games", gamesController)

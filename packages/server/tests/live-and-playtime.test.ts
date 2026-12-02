@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
-import { app } from "../src/app";
+import { app, setDatabaseReady } from "../src/app";
 import {
   prisma,
   configurePragmas,
@@ -336,5 +336,28 @@ describe("SteamLiveService & PlaytimeTrackerService (Debounce Grace Period)", ()
     await customLive.check();
 
     expect(syncedGameIds).toContain(`close:${testGameId}`);
+  });
+
+  it("should return 503 waiting_for_db on /healthz and /api/* while database is initializing, then 200 once ready", async () => {
+    try {
+      setDatabaseReady(false);
+      const healthWait = await app.request("/healthz");
+      expect(healthWait.status).toBe(503);
+      const healthWaitJson = (await healthWait.json()) as any;
+      expect(healthWaitJson.status).toBe("waiting_for_db");
+      expect(healthWaitJson.dbReady).toBe(false);
+
+      const apiWait = await app.request("/api/live/status");
+      expect(apiWait.status).toBe(503);
+      const apiWaitJson = (await apiWait.json()) as any;
+      expect(apiWaitJson.status).toBe("waiting_for_db");
+    } finally {
+      setDatabaseReady(true);
+    }
+
+    const healthOk = await app.request("/healthz");
+    expect(healthOk.status).toBe(200);
+    const healthOkJson = (await healthOk.json()) as any;
+    expect(healthOkJson.dbReady).toBe(true);
   });
 });

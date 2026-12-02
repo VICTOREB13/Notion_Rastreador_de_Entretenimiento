@@ -1,5 +1,5 @@
 import { prisma, waitForDatabase } from "@repo/database";
-import { app } from "./app";
+import { app, setDatabaseReady } from "./app";
 import { daemonScheduler } from "./daemon/scheduler";
 import { config } from "./config";
 
@@ -31,6 +31,7 @@ async function main() {
   console.log(`[Config Diagnostics] --------------------------------------------------`);
 
   console.log(`[Server] Starting Hono HTTP server on http://${config.host}:${config.port}`);
+  setDatabaseReady(false);
 
   const server = Bun.serve({
     port: config.port,
@@ -41,6 +42,7 @@ async function main() {
 
   const shutdown = async () => {
     shuttingDown = true;
+    setDatabaseReady(false);
     console.log("[Server] Gracefully shutting down...");
     daemonScheduler.stop();
     server.stop();
@@ -51,6 +53,18 @@ async function main() {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
+  const pushDatabaseSchema = async (): Promise<void> => {
+    console.log(`[Server] SQLite schema missing; running prisma db push fallback...`);
+    const proc = Bun.spawn(["bun", "run", "db:push", "--skip-generate"], {
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    const exitCode = await proc.exited;
+    if (exitCode !== 0) {
+      throw new Error(`prisma db push exited with code ${exitCode}`);
+    }
+  };
+
   // Inicializar SQLite con reintentos progresivos sin abortar el servicio si el disco/DB tarda en estar disponible
   console.log(`[Server] Waiting for SQLite database & initializing WAL pragmas...`);
   while (!shuttingDown) {
@@ -60,15 +74,19 @@ async function main() {
         maxRetries: 20,
         initialDelayMs: 2000,
         maxDelayMs: 15000,
+        requireSchema: true,
+        ensureSchema: pushDatabaseSchema,
         shouldContinue: () => !shuttingDown,
       });
-      console.log(`[Server] Database ready (WAL + pragmas active). Starting background daemon...`);
+      setDatabaseReady(true);
+      console.log(`[Server] Database ready (WAL + pragmas + schema active). Starting background daemon...`);
       if (!shuttingDown) {
         daemonScheduler.start();
       }
       break;
     } catch (err) {
       if (shuttingDown) break;
+      setDatabaseReady(false);
       console.warn(
         `[Server] Database still unavailable, keeping service alive and retrying in 15s:`,
         err instanceof Error ? err.message : String(err)

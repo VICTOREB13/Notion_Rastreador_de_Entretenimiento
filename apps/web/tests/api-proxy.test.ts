@@ -220,5 +220,41 @@ describe("Runtime API Proxy (/api/[...path]/route.ts)", () => {
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     expect(res.headers.get("connection")).toBeNull();
   });
+
+  it("should retry idempotent GET requests on transient 503 waiting_for_db responses", async () => {
+    let attempts = 0;
+    const transientServer = Bun.serve({
+      port: 0,
+      fetch() {
+        attempts++;
+        if (attempts < 3) {
+          return new Response(JSON.stringify({ status: "waiting_for_db" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ success: true, recovered: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+
+    const prevUrl = process.env.INTERNAL_API_URL;
+    try {
+      process.env.INTERNAL_API_URL = `http://localhost:${transientServer.port}`;
+      const req = new NextRequest(`http://localhost:3000/api/games`);
+      const context = { params: Promise.resolve({ path: ["games"] }) };
+
+      const res = await GET(req, context);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.recovered).toBe(true);
+      expect(attempts).toBe(3);
+    } finally {
+      process.env.INTERNAL_API_URL = prevUrl;
+      transientServer.stop(true);
+    }
+  });
 });
 

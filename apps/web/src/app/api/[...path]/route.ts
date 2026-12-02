@@ -62,7 +62,7 @@ async function proxyRequest(
 
   try {
     const isIdempotent = (method === "GET" || method === "HEAD") && subPath !== "events";
-    const maxAttempts = isIdempotent ? 3 : 1;
+    const maxAttempts = isIdempotent ? 4 : 1;
     let upstreamRes: Response | null = null;
     let lastFetchErr: any = null;
 
@@ -77,13 +77,23 @@ async function proxyRequest(
           cache: "no-store",
           signal: request.signal,
         });
+        if (
+          isIdempotent &&
+          (upstreamRes.status === 502 || upstreamRes.status === 503) &&
+          attempt < maxAttempts &&
+          !request.signal?.aborted
+        ) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          await new Promise((r) => setTimeout(r, 250 * Math.pow(2, attempt - 1)));
+          continue;
+        }
         break;
       } catch (fetchErr: any) {
         lastFetchErr = fetchErr;
         if (request.signal?.aborted || fetchErr?.name === "AbortError" || attempt >= maxAttempts) {
           throw fetchErr;
         }
-        await new Promise((r) => setTimeout(r, 250 * attempt));
+        await new Promise((r) => setTimeout(r, 250 * Math.pow(2, attempt - 1)));
       }
     }
 

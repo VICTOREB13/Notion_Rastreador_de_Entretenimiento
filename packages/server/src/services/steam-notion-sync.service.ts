@@ -35,8 +35,13 @@ export interface SteamSyncResult {
   durationMs: number;
 }
 
+function currentNotionMinuteFloor(): Date {
+  return new Date(Math.floor(Date.now() / 60_000) * 60_000);
+}
+
 export class SteamToNotionSyncService {
   private syncInProgress: Promise<SteamSyncResult> | null = null;
+  private gameSyncQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private steam: ISteamClient = steamClient,
@@ -78,9 +83,18 @@ export class SteamToNotionSyncService {
 
   /**
    * Sincroniza de forma inmediata un juego específico de SQLite hacia su página de Notion.
-   * Ideal cuando inicia o termina una sesión en vivo de Steam.
+   * Serializado frente a syncSteamToNotion() para evitar escrituras concurrentes.
    */
   async syncGameToNotion(gameId: string): Promise<boolean> {
+    if (this.syncInProgress) {
+      await this.syncInProgress.catch(() => {});
+    }
+    const task = this.gameSyncQueue.then(() => this.executeSyncGameToNotion(gameId));
+    this.gameSyncQueue = task.catch(() => {});
+    return task;
+  }
+
+  private async executeSyncGameToNotion(gameId: string): Promise<boolean> {
     if (!this.gamesDbId) return false;
     const localGame = await this.gameRepo.findById(gameId);
     if (!localGame) return false;
@@ -140,7 +154,7 @@ export class SteamToNotionSyncService {
         localGame.status || updatePayload.estadoActual
       ),
       platform: localGame.platform || "PC",
-      lastSyncAt: new Date(),
+      lastSyncAt: currentNotionMinuteFloor(),
     });
 
     broadcastEvent("catalog_updated", {
@@ -160,7 +174,10 @@ export class SteamToNotionSyncService {
     if (this.syncInProgress) {
       return this.syncInProgress;
     }
-    this.syncInProgress = this.executeFullSync().finally(() => {
+    this.syncInProgress = (async () => {
+      await this.gameSyncQueue.catch(() => {});
+      return this.executeFullSync();
+    })().finally(() => {
       this.syncInProgress = null;
     });
     return this.syncInProgress;
@@ -199,7 +216,7 @@ export class SteamToNotionSyncService {
       notionById.set(page.id, page);
       const props = page.properties as Record<string, any>;
       const title = extractNotionTitle(props);
-      const steamId = extractNotionNumber(props, ["Steam ID", "SteamId", "AppId"]);
+      const steamId = extractNotionNumber(props, ["Steam ID", "Steam App ID", "SteamId", "AppId"]);
 
       if (steamId) {
         notionBySteamId.set(steamId, page);
@@ -294,7 +311,7 @@ export class SteamToNotionSyncService {
               localGame?.status || updatePayload.estadoActual
             ),
             platform: localGame?.platform || "PC",
-            lastSyncAt: new Date(),
+            lastSyncAt: currentNotionMinuteFloor(),
           });
 
           await this.sleep();
@@ -305,6 +322,7 @@ export class SteamToNotionSyncService {
           Math.round((localGame.playtimeNotion ?? 0) * 10) !== Math.round(updatePayload.roundedNewHours * 10)
         ) {
           const resolvedTitle = extractNotionTitle(matchedPage.properties as Record<string, any>) || g.name;
+          const pageEditedAt = matchedPage.lastEditedTime ? new Date(matchedPage.lastEditedTime) : null;
           await this.gameRepo.upsert({
             notionPageId: matchedPage.id,
             title: resolvedTitle,
@@ -315,7 +333,10 @@ export class SteamToNotionSyncService {
             hltbMain: updatePayload.hltbPrincipal,
             status: updatePayload.estadoActual || localGame?.status || "Por Jugar",
             platform: localGame?.platform || "PC",
-            lastSyncAt: new Date(),
+            lastSyncAt:
+              pageEditedAt && !Number.isNaN(pageEditedAt.getTime())
+                ? pageEditedAt
+                : currentNotionMinuteFloor(),
           });
         }
       } else {
@@ -357,7 +378,7 @@ export class SteamToNotionSyncService {
           platform: localGame?.platform || "PC",
           status: createPayload.initialStatus,
           startDate: hours > 0 ? formatLocalDate() : null,
-          lastSyncAt: new Date(),
+          lastSyncAt: currentNotionMinuteFloor(),
         });
 
         const mockNewPage: NotionPageDelta = {
@@ -384,7 +405,12 @@ export class SteamToNotionSyncService {
       }
 
       const effectiveHours = Math.max(g.playtimeMinutes / 60, localGame?.playtimeForever ?? 0);
-      if (effectiveHours < 0.5 && localGame?.status !== "Jugando") {
+      const hasUnsyncedLocalDelta = Boolean(
+        localGame &&
+          Math.round((localGame.playtimeForever || 0) * 10) >
+            Math.round((localGame.playtimeNotion ?? 0) * 10)
+      );
+      if (effectiveHours < 0.5 && localGame?.status !== "Jugando" && !hasUnsyncedLocalDelta) {
         skippedLowPlaytime++;
         continue;
       }

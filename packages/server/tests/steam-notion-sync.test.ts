@@ -697,6 +697,81 @@ describe("SteamToNotionSyncService & Exact Python Logic Preservation (Fase 3)", 
     const updateProps = (mockNotion.updatePage as any).mock.calls[0][1].properties;
     expect(updateProps["Horas Jugadas"].number).toBe(13.4);
     expect(updateProps["Estado"].status.name).toBe("Jugando");
+
+    // Verificar que lastSyncAt se redondea al inicio del minuto (:00.000Z) para no bloquear ediciones en Notion
+    const upsertCall = (mockGameRepo.upsert as any).mock.calls[0][0];
+    expect(upsertCall.lastSyncAt).toBeInstanceOf(Date);
+    expect(upsertCall.lastSyncAt.getSeconds()).toBe(0);
+    expect(upsertCall.lastSyncAt.getMilliseconds()).toBe(0);
+  });
+
+  it("12. Concurrencia y delta < 0.5h: serializa syncSteamToNotion con syncGameToNotion y empuja deltas locales < 0.5h", async () => {
+    const events: string[] = [];
+    const notionPage: NotionPageDelta = {
+      id: "page-balatro",
+      lastEditedTime: "2026-12-01T10:00:00Z",
+      cover: { type: "external", external: { url: "https://existing.cover/balatro.jpg" } },
+      properties: {
+        Título: { title: [{ text: { content: "Balatro" } }] },
+        "Steam ID": { number: 2379780 },
+        "Horas Jugadas": { number: 0.0 },
+        Portada: { files: [{ type: "external", name: "Cover", external: { url: "https://existing.cover/balatro.jpg" } }] },
+        Estado: { status: { name: "Jugado" } },
+      },
+    };
+
+    mockNotion.fetchAllPages = mock(async () => {
+      events.push("fetchAll:start");
+      await new Promise((r) => setTimeout(r, 15));
+      events.push("fetchAll:end");
+      return [notionPage];
+    });
+    mockNotion.getPage = mock(async () => {
+      events.push("getPage");
+      return notionPage;
+    });
+    mockSteam.getCombinedGames = mock(async () => [
+      { appId: 2379780, name: "Balatro", playtimeMinutes: 18 }, // 0.3h (< 0.5h)
+    ]);
+
+    const balatroLocal = {
+      id: "local-balatro",
+      notionPageId: "page-balatro",
+      title: "Balatro",
+      cleanTitle: "balatro",
+      steamAppId: 2379780,
+      playtimeForever: 0.3,
+      playtimeNotion: 0.0,
+      status: "Jugado",
+      platform: "PC",
+    } as any;
+
+    mockGameRepo.findBySteamAppId = mock(async () => balatroLocal);
+    mockGameRepo.findById = mock(async () => balatroLocal);
+    mockGameRepo.list = mock(async () => ({ items: [balatroLocal], total: 1 }));
+
+    const service = new SteamToNotionSyncService(
+      mockSteam,
+      mockNotion,
+      mockRawg,
+      mockHltb,
+      mockWiki,
+      mockGameRepo,
+      "test_user",
+      "db_games_123",
+      0
+    );
+
+    const [fullRes] = await Promise.all([
+      service.syncSteamToNotion(),
+      service.syncGameToNotion("local-balatro"),
+    ]);
+
+    expect(fullRes.updatedNotion).toBe(1);
+    // getPage no debe entrelazarse antes de terminar fetchAllPages del ciclo completo
+    expect(events.indexOf("fetchAll:end")).toBeLessThan(events.indexOf("getPage"));
+    const updateProps = (mockNotion.updatePage as any).mock.calls[0][1].properties;
+    expect(updateProps["Horas Jugadas"].number).toBe(0.3);
   });
 });
 

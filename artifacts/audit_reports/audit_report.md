@@ -27,7 +27,7 @@ tags: [proyecto, audit_report, entretenimiento, odd, quality-gate, bun]
 |       - TDD Craft: 25/25  | ODD Governance: 25/25                |
 |                                                                  |
 |  [x]  Nivel 1: Tests Unitarios y Contratos SDD                   |
-|       - Runner nativo Bun (195 tests app + 243 harness OK)       |
+|       - Runner nativo Bun (200 tests app + 243 harness OK)       |
 |       - Paridad estricta SDD verificada: 24/24 endpoints         |
 |                                                                  |
 |  [x]  Nivel 2: Smoke Tests Deterministas                         |
@@ -57,14 +57,14 @@ tags: [proyecto, audit_report, entretenimiento, odd, quality-gate, bun]
 - [x] **Desglose por Dimensión (4 x 25 pts):**
   - **Dimensión 1 (SDD - Paridad de Contratos y Fronteras):** `25 / 25 pts` — 24 contratos en `api_spec.md`, 24 endpoints Hono en código (0 missing, 0 orphans) verificados por `lint_contracts.ts`.
   - **Dimensión 2 (Estructura y Límites LoC):** `25 / 25 pts` — Todos los componentes UI modificados `< 300` LoC (`DialogModal.tsx`, `ItemDetailModal.tsx`, `CustomSelect.tsx`, `SpringSegmentedControl.tsx`, `SpotlightCard.tsx`, `CatalogHeader.tsx`) y DOM medido en `443` nodos (`< 800` óptimo).
-  - **Dimensión 3 (TDD Craft y Anti-Flakiness):** `25 / 25 pts` — 36 pruebas en `apps/web/tests/web.test.ts` (con aserciones `v2.7.0` + botón `"Sync Notion"`), 10 pruebas en `api-proxy.test.ts` + 149 pruebas en `@repo/database`/`@repo/server` (sync bidireccional Notion SSoT, lookback 2 min, `waitForDatabase`) y 243 pruebas `.agents` en verde.
+  - **Dimensión 3 (TDD Craft y Anti-Flakiness):** `25 / 25 pts` — 36 pruebas en `apps/web/tests/web.test.ts` (con aserciones `v2.7.0` + botón `"Sync Notion"`), 11 pruebas en `api-proxy.test.ts` + 153 pruebas en `@repo/database`/`@repo/server` (sync bidireccional Notion SSoT, diff mismo minuto, concurrencia, `waitForDatabase` + `requireSchema`) y 243 pruebas `.agents` en verde.
   - **Dimensión 4 (ODD Gobernanza y Anti-Slop):** `25 / 25 pts` — 9/9 artefactos vivos/delta conformes a esquemas canónicos VE-CORE, 10/10 heurísticas FIFO (`<= 30` líneas) y cumplimiento estricto `modern-web-guidance`.
 
 ---
 
 ## 📊 Auditoría de Rendimiento, N+1 y Base de Datos SQLite WAL
 
-- [x] **Nivel 1: Tests Unitarios y Contratos SDD (`bun run test`):** `PASS` (`0 fail`, 46 tests en `@repo/web` + 149 tests en `@repo/database` y `@repo/server`, + suite `.agents`).
+- [x] **Nivel 1: Tests Unitarios y Contratos SDD (`bun run test`):** `PASS` (`0 fail`, 47 tests en `@repo/web` + 153 tests en `@repo/database` y `@repo/server`, + suite `.agents`).
 - [x] **Nivel 2: Smoke Tests Deterministas (Hono RPC & Next.js 16 SSR):** `PASS` (`bun run typecheck`, `bun run web:build` con `next@16.4.6`, `bun run validate` en verde).
 - [x] **Nivel 3: Auditoría Agéntica ODD (Chrome Headless CDP + `modern-web-guidance`):** `PASS`
   - **Auditoría de DOM:** `443` nodos en shell vacío (`< 800` óptimo) y `1,006` nodos con 12 tarjetas pobladas + Hero (`< 1,400` límite fatal; preexistente por `ITEMS_PER_PAGE = 12`), `0` errores en consola y `0` excepciones de página.

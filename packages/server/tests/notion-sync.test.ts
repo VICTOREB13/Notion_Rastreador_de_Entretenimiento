@@ -471,5 +471,59 @@ describe("NotionSyncService (Intelligent Delta Polling & Anti-Loop Guard)", () =
 
     await gameRepo.delete(updated!.id);
   });
+
+  it("should detect and sync same-minute Notion edits even when lastSyncAt has sub-minute clock skew", async () => {
+    const pageId = "notion-game-same-minute-edit";
+    // Simular un registro con lastSyncAt contaminado en el mismo minuto (:45.123Z > :00.000Z)
+    await gameRepo.upsert({
+      notionPageId: pageId,
+      title: "Hades II",
+      cleanTitle: "hades ii",
+      playtimeForever: 10.0,
+      playtimeNotion: 10.0,
+      status: "Jugando",
+      rating: null,
+      lastSyncAt: new Date("2026-12-01T14:22:45.123Z"),
+    });
+
+    // 1. Misma minuta SIN cambios reales -> debe omitir escritura
+    mockNotion.allPagesResponse = [
+      {
+        id: pageId,
+        lastEditedTime: "2026-12-01T14:22:00.000Z",
+        properties: {
+          Título: { title: [{ text: { content: "Hades II" } }] },
+          "Horas Jugadas": { number: 10.0 },
+          Estado: { status: { name: "Jugando" } },
+        },
+      },
+    ];
+    const noChangeStats = await syncService.syncGames(true);
+    expect(noChangeStats.gamesUpdated).toBe(0);
+
+    // 2. Misma minuta CON edición real en Notion (Rating + Estado Jugado + Notas) -> DEBE sincronizar
+    mockNotion.allPagesResponse = [
+      {
+        id: pageId,
+        lastEditedTime: "2026-12-01T14:22:00.000Z",
+        properties: {
+          Título: { title: [{ text: { content: "Hades II" } }] },
+          "Horas Jugadas": { number: 10.0 },
+          Estado: { status: { name: "Jugado" } },
+          "Calificación Personal": { select: { name: "5 ⭐" } },
+          "Pensamiento Personal": { rich_text: [{ text: { content: "Obra maestra." } }] },
+        },
+      },
+    ];
+    const editStats = await syncService.syncGames(true);
+    expect(editStats.gamesUpdated).toBe(1);
+
+    const updated = await gameRepo.findByNotionPageId(pageId);
+    expect(updated?.status).toBe("Jugado");
+    expect(updated?.rating).toBe(5);
+    expect(updated?.summary).toBe("Obra maestra.");
+
+    await gameRepo.delete(updated!.id);
+  });
 });
 

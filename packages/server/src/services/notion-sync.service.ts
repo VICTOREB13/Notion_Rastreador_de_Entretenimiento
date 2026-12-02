@@ -101,6 +101,12 @@ export interface MovieSyncStats extends SyncStats {
   moviesCreated: number;
 }
 
+import {
+  isSameMinuteOrNear,
+  hasGameNotionDiff,
+  hasMovieNotionDiff,
+} from "./notion-diff.helper";
+
 const WATERMARK_LOOKBACK_MS = 120_000;
 
 export class NotionSyncService {
@@ -213,17 +219,39 @@ export class NotionSyncService {
       }
 
       if (existing) {
-        // Anti-Loop Guard: Si el registro local ya se sincronizó después o al mismo tiempo que la edición de Notion
+        // Respeto de Candados Manuales (Zero-Overwrite) antes de comparar diferencias
+        if (existing.status === "Jugado" && status === "Por Jugar") {
+          status = "Jugado";
+        }
+
+        // Anti-Loop Guard: Notion trunca last_edited_time al minuto (:00.000Z).
+        // Si cae en el mismo minuto o dentro de 60s de sesgo de reloj, comparamos los campos reales.
         const notionEditTime = new Date(page.lastEditedTime).getTime();
         const localSyncTime = existing.lastSyncAt ? existing.lastSyncAt.getTime() : 0;
 
         if (localSyncTime > 0 && notionEditTime <= localSyncTime) {
-          continue;
-        }
-
-        // Respeto de Candados Manuales (Zero-Overwrite)
-        if (existing.status === "Jugado" && status === "Por Jugar") {
-          status = "Jugado";
+          const sameMinute = isSameMinuteOrNear(notionEditTime, localSyncTime);
+          if (
+            !sameMinute ||
+            !hasGameNotionDiff(existing, {
+              title,
+              steamAppId,
+              playtimeNotion,
+              hltbMain,
+              hltbCompletionist,
+              coverUrl,
+              genres,
+              link,
+              platform,
+              status,
+              startDate,
+              completionDate,
+              rating,
+              summary,
+            })
+          ) {
+            continue;
+          }
         }
       }
 
@@ -357,16 +385,33 @@ export class NotionSyncService {
       }
 
       if (existing) {
+        // Respeto de Candados Manuales (Zero-Overwrite) antes de comparar diferencias
+        if (existing.status === "Vista" && status === "Por Ver") {
+          status = "Vista";
+        }
+
         const notionEditTime = new Date(page.lastEditedTime).getTime();
         const localSyncTime = existing.lastSyncAt ? existing.lastSyncAt.getTime() : 0;
 
         if (localSyncTime > 0 && notionEditTime <= localSyncTime) {
-          continue;
-        }
-
-        // Respeto de Candados Manuales (Zero-Overwrite)
-        if (existing.status === "Vista" && status === "Por Ver") {
-          status = "Vista";
+          const sameMinute = isSameMinuteOrNear(notionEditTime, localSyncTime);
+          if (
+            !sameMinute ||
+            !hasMovieNotionDiff(existing, {
+              title,
+              posterUrl,
+              overview,
+              genres,
+              wikiUrl,
+              status,
+              year,
+              completionDate,
+              rating,
+              summary,
+            })
+          ) {
+            continue;
+          }
         }
       }
 

@@ -155,6 +155,8 @@ export class SteamLiveService {
       } else if (game.status === "Por Jugar") {
         await this.gameRepo.updateStatus(game.id, "Jugando");
         shouldSyncToNotion = true;
+      } else if (game.notionPageId.startsWith("steam-auto-")) {
+        shouldSyncToNotion = true;
       }
 
       await this.sessionRepo.startSession(game.id, summary.gameId, new Date());

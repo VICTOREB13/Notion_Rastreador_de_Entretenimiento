@@ -68,6 +68,8 @@ export interface WaitForDatabaseOptions {
   maxRetries?: number;
   initialDelayMs?: number;
   maxDelayMs?: number;
+  requireSchema?: boolean;
+  ensureSchema?: () => Promise<void>;
   shouldContinue?: () => boolean;
   onRetry?: (attempt: number, error: unknown, nextDelayMs: number) => void;
   configure?: (client: PrismaClient) => Promise<void>;
@@ -83,6 +85,8 @@ export async function waitForDatabase(options: WaitForDatabaseOptions = {}): Pro
     maxRetries = 40,
     initialDelayMs = 2000,
     maxDelayMs = 15000,
+    requireSchema = false,
+    ensureSchema,
     shouldContinue = () => true,
     onRetry,
     configure = configurePragmas,
@@ -100,6 +104,24 @@ export async function waitForDatabase(options: WaitForDatabaseOptions = {}): Pro
       ensureDatabaseDirectory(process.env.DATABASE_URL);
       await client.$queryRawUnsafe("SELECT 1;");
       await configure(client);
+
+      if (requireSchema) {
+        let tables = await client.$queryRawUnsafe<Array<{ name: string }>>(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='games';"
+        );
+        if (!Array.isArray(tables) || tables.length === 0) {
+          if (ensureSchema) {
+            await ensureSchema();
+            tables = await client.$queryRawUnsafe<Array<{ name: string }>>(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='games';"
+            );
+          }
+          if (!Array.isArray(tables) || tables.length === 0) {
+            throw new Error("SQLITE_SCHEMA_NOT_READY: table 'games' does not exist yet");
+          }
+        }
+      }
+
       return;
     } catch (error) {
       lastError = error;

@@ -229,11 +229,12 @@ export class GameRepository implements IGameRepository {
   }
 
   async updatePlaytime(id: string, playtimeForever: number, playtimeNotion?: number): Promise<Game> {
+    const flooredSyncAt = new Date(Math.floor(Date.now() / 60_000) * 60_000);
     return prisma.game.update({
       where: { id },
       data: {
         playtimeForever,
-        ...(playtimeNotion !== undefined ? { playtimeNotion, lastSyncAt: new Date() } : {}),
+        ...(playtimeNotion !== undefined ? { playtimeNotion, lastSyncAt: flooredSyncAt } : {}),
       },
     });
   }

@@ -76,19 +76,35 @@ export default function EntertainmentShowcasePage() {
   const pushSyncMutation = useTriggerSyncMutation();
   const pullSyncMutation = useSyncNotionMutation();
   const [quickSyncState, setQuickSyncState] = useState<"idle" | "done" | "error">("idle");
+  const quickSyncTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const isQuickSyncing = pushSyncMutation.isPending || pullSyncMutation.isPending;
+
+  React.useEffect(() => {
+    return () => {
+      if (quickSyncTimerRef.current) {
+        clearTimeout(quickSyncTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleQuickNotionSync = async () => {
     if (isQuickSyncing) return;
+    if (quickSyncTimerRef.current) {
+      clearTimeout(quickSyncTimerRef.current);
+      quickSyncTimerRef.current = null;
+    }
     setQuickSyncState("idle");
     try {
-      await pushSyncMutation.mutateAsync();
       await pullSyncMutation.mutateAsync();
+      await pushSyncMutation.mutateAsync();
       setQuickSyncState("done");
     } catch {
       setQuickSyncState("error");
     } finally {
-      setTimeout(() => setQuickSyncState("idle"), 2500);
+      quickSyncTimerRef.current = setTimeout(() => {
+        setQuickSyncState("idle");
+        quickSyncTimerRef.current = null;
+      }, 2500);
     }
   };
   const daysNumber = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : 90;

@@ -618,5 +618,35 @@ describe("SQLite Database & Prisma Repositories", () => {
         await gameRepository.delete(created.id);
       }
     });
+
+    it("should verify SQLite schema existence and invoke ensureSchema fallback when requireSchema is true", async () => {
+      let schemaInitialized = false;
+      let ensureCalls = 0;
+      const fakeClient = {
+        $queryRawUnsafe: async (sql: string) => {
+          if (sql.includes("sqlite_master")) {
+            return schemaInitialized ? [{ name: "games" }] : [];
+          }
+          return [{ "1": 1 }];
+        },
+      } as any;
+
+      await waitForDatabase({
+        client: fakeClient,
+        maxRetries: 2,
+        initialDelayMs: 5,
+        maxDelayMs: 5,
+        requireSchema: true,
+        ensureSchema: async () => {
+          ensureCalls++;
+          schemaInitialized = true;
+        },
+        onRetry: () => {},
+        configure: async () => {},
+      });
+
+      expect(ensureCalls).toBe(1);
+      expect(schemaInitialized).toBe(true);
+    });
   });
 });
