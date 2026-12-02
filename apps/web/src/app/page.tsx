@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Gamepad2, Clock, Flame, CheckCircle2, Film } from "lucide-react";
+import { Gamepad2, Clock, Flame, CheckCircle2, Film, RefreshCw } from "lucide-react";
 import { BrandHeader } from "@/components/brand/BrandHeader";
 import { ConsolidatedMetricBand } from "@/components/brand/ConsolidatedMetricBand";
 import { DarkIslandSplineCard } from "@/components/brand/DarkIslandSplineCard";
@@ -22,6 +22,8 @@ import {
   useGamesQuery,
   useMoviesQuery,
   useServerEvents,
+  useTriggerSyncMutation,
+  useSyncNotionMutation,
 } from "@/lib/hooks";
 import type { GameItem, MovieItem, LiveSteamStatus } from "@/lib/types";
 
@@ -71,6 +73,24 @@ export default function EntertainmentShowcasePage() {
   });
 
   const { isConnected: isSSEActive } = useServerEvents();
+  const pushSyncMutation = useTriggerSyncMutation();
+  const pullSyncMutation = useSyncNotionMutation();
+  const [quickSyncState, setQuickSyncState] = useState<"idle" | "done" | "error">("idle");
+  const isQuickSyncing = pushSyncMutation.isPending || pullSyncMutation.isPending;
+
+  const handleQuickNotionSync = async () => {
+    if (isQuickSyncing) return;
+    setQuickSyncState("idle");
+    try {
+      await pushSyncMutation.mutateAsync();
+      await pullSyncMutation.mutateAsync();
+      setQuickSyncState("done");
+    } catch {
+      setQuickSyncState("error");
+    } finally {
+      setTimeout(() => setQuickSyncState("idle"), 2500);
+    }
+  };
   const daysNumber = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : 90;
   const gameStatus = ({ PLAYING: "Jugando", TODO: "Por Jugar", COMPLETED: "Jugado" } as Record<string, string>)[status];
   const movieStatus = ({ PLAYING: "Viendo", TODO: "Por Ver", COMPLETED: "Vista" } as Record<string, string>)[status];
@@ -156,8 +176,8 @@ export default function EntertainmentShowcasePage() {
     if (enrichedMovie) return { item: enrichedMovie, type: "MOVIE" };
 
     // Fallback al mejor valorado o primer título disponible
-    const topRatedGame = [...games].sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
-    const topRatedMovie = [...movies].sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
+    const topRatedGame = games.toSorted((a, b) => (b.rating || 0) - (a.rating || 0))[0];
+    const topRatedMovie = movies.toSorted((a, b) => (b.rating || 0) - (a.rating || 0))[0];
     if (topRatedGame && (topRatedGame.rating || 0) >= (topRatedMovie?.rating || 0)) {
       return { item: topRatedGame, type: "GAME" };
     }
@@ -178,6 +198,27 @@ export default function EntertainmentShowcasePage() {
         actions={
           <div className="flex items-center gap-2">
             <LiveGamingBadge status={liveStatus} isLoading={isLiveLoading} />
+            <button
+              type="button"
+              onClick={handleQuickNotionSync}
+              disabled={isQuickSyncing}
+              title="Sincronizar cambios locales/Steam hacia Notion y actualizar catálogo"
+              aria-label="Sincronizar con Notion"
+              className="group flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 hover:border-sky-500/30 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:border-white/10 dark:hover:border-sky-500/30 shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-sky-500 ${isQuickSyncing ? "animate-spin" : "group-hover:rotate-45 transition-transform duration-200"}`}
+              />
+              <span className="hidden sm:inline">
+                {isQuickSyncing
+                  ? "Sincronizando"
+                  : quickSyncState === "done"
+                  ? "¡Listo!"
+                  : quickSyncState === "error"
+                  ? "Reintentar"
+                  : "Sync Notion"}
+              </span>
+            </button>
             {isSSEActive && (
               <span
                 className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20"

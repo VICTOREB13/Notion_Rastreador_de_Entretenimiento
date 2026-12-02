@@ -8,7 +8,7 @@ export type Theme = "dark" | "light" | "system";
 export interface ThemeContextType {
   theme: Theme;
   resolvedTheme: "dark" | "light";
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: Theme, event?: React.MouseEvent | MouseEvent) => void;
   toggleTheme: (event?: React.MouseEvent | MouseEvent) => void;
 }
 
@@ -92,9 +92,23 @@ export function ThemeProvider({
     return theme;
   });
 
-  useEffect(() => {
+  const syncRootTheme = (targetTheme: Theme, active: "dark" | "light") => {
     const root = document.documentElement;
+    if (active === "dark") {
+      root.classList.add("dark");
+      root.classList.remove("light");
+    } else {
+      root.classList.remove("dark");
+      root.classList.add("light");
+    }
+    root.style.colorScheme = active;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute("content", targetTheme === "system" ? "light dark" : active);
+    }
+  };
 
+  useEffect(() => {
     const updateResolvedTheme = () => {
       let active: "dark" | "light" = "dark";
       if (theme === "system") {
@@ -103,27 +117,35 @@ export function ThemeProvider({
         active = theme;
       }
       setResolvedTheme(active);
-
-      if (active === "dark") {
-        root.classList.add("dark");
-        root.classList.remove("light");
-      } else {
-        root.classList.remove("dark");
-        root.classList.add("light");
-      }
+      syncRootTheme(theme, active);
     };
 
     updateResolvedTheme();
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== storageKey) return;
+      if (e.newValue === null) {
+        setThemeState(defaultTheme);
+      } else if (e.newValue === "dark" || e.newValue === "light" || e.newValue === "system") {
+        setThemeState(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
 
     if (theme === "system") {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       const listener = () => updateResolvedTheme();
       mediaQuery.addEventListener("change", listener);
-      return () => mediaQuery.removeEventListener("change", listener);
+      return () => {
+        mediaQuery.removeEventListener("change", listener);
+        window.removeEventListener("storage", handleStorage);
+      };
     }
-  }, [theme]);
 
-  const setTheme = (newTheme: Theme) => {
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [theme, storageKey]);
+
+  const applyThemeImmediate = (newTheme: Theme) => {
     try {
       localStorage.setItem(storageKey, newTheme);
     } catch {
@@ -132,7 +154,6 @@ export function ThemeProvider({
     setThemeState(newTheme);
 
     if (typeof document !== "undefined") {
-      const root = document.documentElement;
       let active: "dark" | "light" = "dark";
       if (newTheme === "system") {
         active = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -140,20 +161,14 @@ export function ThemeProvider({
         active = newTheme;
       }
       setResolvedTheme(active);
-
-      if (active === "dark") {
-        root.classList.add("dark");
-        root.classList.remove("light");
-      } else {
-        root.classList.remove("dark");
-        root.classList.add("light");
-      }
+      syncRootTheme(newTheme, active);
     }
   };
 
-  const toggleTheme = (event?: React.MouseEvent | MouseEvent) => {
-    const next = resolvedTheme === "dark" ? "light" : "dark";
-
+  const runWithViewTransition = (
+    nextTheme: Theme,
+    event?: React.MouseEvent | MouseEvent
+  ) => {
     const hasViewTransition =
       typeof document !== "undefined" &&
       "startViewTransition" in document &&
@@ -181,22 +196,24 @@ export function ThemeProvider({
         const transition = (document as any).startViewTransition(() => {
           try {
             flushSync(() => {
-              setTheme(next);
+              applyThemeImmediate(nextTheme);
             });
           } catch {
-            setTheme(next);
+            applyThemeImmediate(nextTheme);
           }
         });
 
         if (transition) {
-          if (typeof transition.ready?.then === "function") {
-            transition.ready.then(cleanup).catch(() => cleanup());
-          } else {
-            cleanup();
+          if (typeof transition.ready?.catch === "function") {
+            transition.ready.catch(() => {});
           }
 
-          if (typeof transition.finished?.catch === "function") {
-            transition.finished.catch(() => {});
+          if (typeof transition.finished?.finally === "function") {
+            transition.finished.finally(cleanup);
+          } else if (typeof transition.finished?.then === "function") {
+            transition.finished.then(cleanup, cleanup);
+          } else {
+            cleanup();
           }
 
           if (typeof transition.updateCallbackDone?.catch === "function") {
@@ -207,11 +224,24 @@ export function ThemeProvider({
         }
       } catch {
         cleanup();
-        setTheme(next);
+        applyThemeImmediate(nextTheme);
       }
     } else {
-      setTheme(next);
+      applyThemeImmediate(nextTheme);
     }
+  };
+
+  const setTheme = (newTheme: Theme, event?: React.MouseEvent | MouseEvent) => {
+    if (event) {
+      runWithViewTransition(newTheme, event);
+    } else {
+      applyThemeImmediate(newTheme);
+    }
+  };
+
+  const toggleTheme = (event?: React.MouseEvent | MouseEvent) => {
+    const next = resolvedTheme === "dark" ? "light" : "dark";
+    runWithViewTransition(next, event);
   };
 
   return (

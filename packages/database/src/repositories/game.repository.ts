@@ -233,8 +233,7 @@ export class GameRepository implements IGameRepository {
       where: { id },
       data: {
         playtimeForever,
-        ...(playtimeNotion !== undefined ? { playtimeNotion } : {}),
-        lastSyncAt: new Date(),
+        ...(playtimeNotion !== undefined ? { playtimeNotion, lastSyncAt: new Date() } : {}),
       },
     });
   }
@@ -242,7 +241,7 @@ export class GameRepository implements IGameRepository {
   async updateStatus(id: string, status: string): Promise<Game> {
     return prisma.game.update({
       where: { id },
-      data: { status, lastSyncAt: new Date() },
+      data: { status },
     });
   }
 

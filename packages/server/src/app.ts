@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { prisma } from "@repo/database";
 import { structuredLogger } from "./middlewares/logger.middleware";
 import { errorHandler } from "./middlewares/error.middleware";
 import { gamesController } from "./controllers/games.controller";
@@ -20,12 +21,26 @@ export const app = new Hono()
   .use("*", cors())
   .use("*", structuredLogger())
   .onError(errorHandler)
-  .get("/healthz", (c) => {
-    return c.json({
-      status: "ok",
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-    });
+  .get("/healthz", async (c) => {
+    try {
+      await prisma.$queryRawUnsafe("SELECT 1;");
+      return c.json({
+        status: "ok",
+        dbReady: true,
+        timestamp: new Date().toISOString(),
+        uptime: process.uptime(),
+      });
+    } catch {
+      return c.json(
+        {
+          status: "waiting_for_db",
+          dbReady: false,
+          timestamp: new Date().toISOString(),
+          uptime: process.uptime(),
+        },
+        503
+      );
+    }
   })
   .basePath("/api")
   .route("/games", gamesController)

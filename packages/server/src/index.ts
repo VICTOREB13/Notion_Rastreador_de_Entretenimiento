@@ -1,4 +1,4 @@
-import { configurePragmas, prisma } from "@repo/database";
+import { prisma, waitForDatabase } from "@repo/database";
 import { app } from "./app";
 import { daemonScheduler } from "./daemon/scheduler";
 import { config } from "./config";
@@ -17,8 +17,7 @@ export * from "./daemon/scheduler";
 declare const Bun: any;
 
 async function main() {
-  console.log(`[Server] Initializing SQLite WAL pragmas...`);
-  await configurePragmas();
+  let shuttingDown = false;
 
   // Diagnóstico de variables de entorno al arranque
   console.log(`[Config Diagnostics] --------------------------------------------------`);
@@ -31,9 +30,6 @@ async function main() {
   console.log(`[Config] Gemini Model: ${config.geminiDefaultModel}`);
   console.log(`[Config Diagnostics] --------------------------------------------------`);
 
-  // Iniciar demonio de fondo
-  daemonScheduler.start();
-
   console.log(`[Server] Starting Hono HTTP server on http://${config.host}:${config.port}`);
 
   const server = Bun.serve({
@@ -44,6 +40,7 @@ async function main() {
   });
 
   const shutdown = async () => {
+    shuttingDown = true;
     console.log("[Server] Gracefully shutting down...");
     daemonScheduler.stop();
     server.stop();
@@ -53,6 +50,32 @@ async function main() {
 
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+
+  // Inicializar SQLite con reintentos progresivos sin abortar el servicio si el disco/DB tarda en estar disponible
+  console.log(`[Server] Waiting for SQLite database & initializing WAL pragmas...`);
+  while (!shuttingDown) {
+    try {
+      await waitForDatabase({
+        client: prisma,
+        maxRetries: 20,
+        initialDelayMs: 2000,
+        maxDelayMs: 15000,
+        shouldContinue: () => !shuttingDown,
+      });
+      console.log(`[Server] Database ready (WAL + pragmas active). Starting background daemon...`);
+      if (!shuttingDown) {
+        daemonScheduler.start();
+      }
+      break;
+    } catch (err) {
+      if (shuttingDown) break;
+      console.warn(
+        `[Server] Database still unavailable, keeping service alive and retrying in 15s:`,
+        err instanceof Error ? err.message : String(err)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 15000));
+    }
+  }
 }
 
 // Ejecutar solo si este archivo se ejecuta directamente como script

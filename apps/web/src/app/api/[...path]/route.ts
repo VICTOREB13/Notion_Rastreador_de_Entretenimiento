@@ -61,15 +61,35 @@ async function proxyRequest(
   }
 
   try {
-    const upstreamRes = await fetch(targetUrl, {
-      method,
-      headers,
-      body,
-      // @ts-ignore - Node fetch duplex flag for streaming bodies
-      duplex: body ? "half" : undefined,
-      cache: "no-store",
-      signal: request.signal,
-    });
+    const isIdempotent = (method === "GET" || method === "HEAD") && subPath !== "events";
+    const maxAttempts = isIdempotent ? 3 : 1;
+    let upstreamRes: Response | null = null;
+    let lastFetchErr: any = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        upstreamRes = await fetch(targetUrl, {
+          method,
+          headers,
+          body,
+          // @ts-ignore - Node fetch duplex flag for streaming bodies
+          duplex: body ? "half" : undefined,
+          cache: "no-store",
+          signal: request.signal,
+        });
+        break;
+      } catch (fetchErr: any) {
+        lastFetchErr = fetchErr;
+        if (request.signal?.aborted || fetchErr?.name === "AbortError" || attempt >= maxAttempts) {
+          throw fetchErr;
+        }
+        await new Promise((r) => setTimeout(r, 250 * attempt));
+      }
+    }
+
+    if (!upstreamRes) {
+      throw lastFetchErr || new Error("Upstream fetch failed");
+    }
 
     const contentType = upstreamRes.headers.get("content-type") || "";
     const isSSE = contentType.includes("text/event-stream");

@@ -24,9 +24,8 @@ export function MovieCard({ movie, onClick, className, aspectRatio = "poster" }:
 
   return (
     <SpotlightCard
-      onClick={onClick}
       className={cn(
-        "group flex flex-col justify-between cursor-pointer transition-all duration-300 hover:-translate-y-1.5 active:scale-[0.985] motion-reduce:transform-none hover:border-rose-500/40 dark:hover:border-rose-500/30 hover:shadow-xl hover:shadow-rose-500/5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rose-500",
+        "group flex flex-col justify-between cursor-pointer transition-all duration-300 hover:-translate-y-1.5 active:scale-[0.985] motion-reduce:transform-none hover:border-rose-500/40 dark:hover:border-rose-500/30 hover:shadow-xl hover:shadow-rose-500/5",
         className
       )}
     >
@@ -43,6 +42,7 @@ export function MovieCard({ movie, onClick, className, aspectRatio = "poster" }:
               src={movie.posterUrl}
               alt={movie.title}
               loading="lazy"
+              decoding="async"
               ref={(img) => {
                 if (img?.complete) setImageLoaded(true);
               }}
@@ -107,7 +107,13 @@ export function MovieCard({ movie, onClick, className, aspectRatio = "poster" }:
         {/* Content Details */}
         <div className="p-3.5 sm:p-4">
           <h3 className="font-display font-bold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors duration-200 line-clamp-1 tracking-tight">
-            {movie.title}
+            <button
+              type="button"
+              onClick={onClick}
+              className="card-action text-left w-full cursor-pointer bg-transparent border-0 p-0 font-inherit text-inherit focus-visible:outline-none truncate"
+            >
+              {movie.title}
+            </button>
           </h3>
 
           <div className="flex items-center gap-2 mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-medium">

@@ -2,7 +2,7 @@
 tipo: abstracciones
 proyecto: Notion_Rastreador_de_Entretenimiento
 estado: activo
-tags: [proyecto, arquitectura, abstracciones, backend, ports-adapters, typescript, living-doc]
+tags: [proyecto, abstracciones, entretenimiento, modular-monolith, vsa, typescript, bun]
 ---
 
 # 🏛️ Abstracciones del Sistema y Arquitectura de Código

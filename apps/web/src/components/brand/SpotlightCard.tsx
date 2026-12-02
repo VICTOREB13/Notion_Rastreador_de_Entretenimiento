@@ -3,10 +3,11 @@
 import React, { useRef, useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
-export interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface SpotlightCardProps extends React.HTMLAttributes<HTMLElement> {
   children?: React.ReactNode;
   spotlightColor?: string;
   spotlightSize?: number;
+  as?: "article" | "div";
   className?: string;
 }
 
@@ -15,10 +16,11 @@ export function SpotlightCard({
   className,
   spotlightColor,
   spotlightSize = 340,
+  as: Component = "article",
   onClick,
   ...props
 }: SpotlightCardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement & HTMLElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -32,7 +34,7 @@ export function SpotlightCard({
     }
   }, []);
 
-  const updateCoords = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateCoords = (e: React.PointerEvent<HTMLElement>) => {
     if (reducedMotion || e.pointerType === "touch" || !cardRef.current) return false;
     const rect = cardRef.current.getBoundingClientRect();
     cardRef.current.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
@@ -43,7 +45,7 @@ export function SpotlightCard({
   const activeColor = spotlightColor || "rgba(239, 68, 68, 0.12)";
 
   return (
-    <div
+    <Component
       ref={cardRef}
       onPointerMove={updateCoords}
       onPointerEnter={(e) => { if (updateCoords(e)) setIsHovered(true); }}
@@ -67,7 +69,7 @@ export function SpotlightCard({
         />
       )}
       {children}
-    </div>
+    </Component>
   );
 }
 

@@ -5,132 +5,31 @@ import { Search, X, ArrowUpDown, Filter, Calendar, RotateCcw } from "lucide-reac
 import { SpringSegmentedControl } from "@/components/ui/SpringSegmentedControl";
 import { CustomSelect, type SelectOption } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
+import {
+  DATE_RANGE_OPTIONS,
+  getItemYears,
+  isYearInDateRange,
+  matchesDateRange,
+  type CategoryFilter,
+  type StatusFilter,
+  type SortOption,
+  type DateRangeFilter,
+  type GenreEntry,
+} from "./catalogFilters";
 
-export type CategoryFilter = "ALL" | "GAMES" | "MOVIES";
-export type StatusFilter = "ALL" | "PLAYING" | "TODO" | "COMPLETED";
-export type SortOption = "recent" | "playtime" | "rating" | "alphabetical";
-export type DateRangeFilter =
-  | "ALL"
-  | "2026"
-  | "2025"
-  | "2024"
-  | "2020-2023"
-  | "2010-2019"
-  | "CLASSIC";
-
-export type GenreEntry = string | { name: string; count?: number };
-
-export const DATE_RANGE_OPTIONS: SelectOption<DateRangeFilter>[] = [
-  { value: "ALL", label: "Cualquier año" },
-  { value: "2026", label: "2026", description: "Lanzamientos o actividad 2026" },
-  { value: "2025", label: "2025", description: "Lanzamientos o actividad 2025" },
-  { value: "2024", label: "2024", description: "Lanzamientos o actividad 2024" },
-  { value: "2020-2023", label: "2020 - 2023", description: "Años 2020 a 2023" },
-  { value: "2010-2019", label: "2010 - 2019", description: "Década 2010-2019" },
-  { value: "CLASSIC", label: "Clásicos (<2010)", description: "Títulos previos a 2010" },
-];
-
-export function getItemYears(item: {
-  year?: number | string | null;
-  releaseYear?: number | string | null;
-  completionDate?: string | null;
-  completedAt?: string | null;
-  lastPlayedAt?: string | null;
-  startDate?: string | null;
-  createdAt?: string | Date | null;
-}): number[] {
-  const years = new Set<number>();
-
-  const extractYear = (val: number | string | Date | null | undefined): number | null => {
-    if (val === null || val === undefined) return null;
-    if (typeof val === "number" && !isNaN(val)) {
-      if (val > 1800 && val < 2100) return Math.floor(val);
-      return null;
-    }
-    if (val instanceof Date && !isNaN(val.getTime())) {
-      const y = val.getFullYear();
-      if (y > 1800 && y < 2100) return y;
-      return null;
-    }
-    if (typeof val === "string") {
-      const trimmed = val.trim();
-      const match = trimmed.match(/^(\d{4})/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > 1800 && num < 2100) return num;
-      }
-      const parsed = new Date(trimmed);
-      if (!isNaN(parsed.getTime())) {
-        const y = parsed.getFullYear();
-        if (y > 1800 && y < 2100) return y;
-      }
-    }
-    return null;
-  };
-
-  // 1. Release year (movie.year or item.releaseYear)
-  const relYear = extractYear(item.year) ?? extractYear(item.releaseYear);
-  if (relYear) years.add(relYear);
-
-  // 2. Completion date
-  const compYear = extractYear(item.completionDate) || extractYear(item.completedAt);
-  if (compYear) years.add(compYear);
-
-  // 3. Start date or last played
-  const startYear = extractYear(item.startDate);
-  if (startYear) years.add(startYear);
-
-  const playedYear = extractYear(item.lastPlayedAt);
-  if (playedYear) years.add(playedYear);
-
-  // 4. Fallback to createdAt if no other year is known
-  if (years.size === 0) {
-    const createdYear = extractYear(item.createdAt);
-    if (createdYear) years.add(createdYear);
-  }
-
-  return Array.from(years);
-}
-
-export function isYearInDateRange(year: number, range: DateRangeFilter): boolean {
-  if (typeof year !== "number" || isNaN(year) || year < 1800) return false;
-  switch (range) {
-    case "ALL":
-      return true;
-    case "2026":
-      return year === 2026;
-    case "2025":
-      return year === 2025;
-    case "2024":
-      return year === 2024;
-    case "2020-2023":
-      return year >= 2020 && year <= 2023;
-    case "2010-2019":
-      return year >= 2010 && year <= 2019;
-    case "CLASSIC":
-      return year < 2010;
-    default:
-      return true;
-  }
-}
-
-export function matchesDateRange(
-  item: {
-    year?: number | string | null;
-    releaseYear?: number | string | null;
-    completionDate?: string | null;
-    completedAt?: string | null;
-    lastPlayedAt?: string | null;
-    startDate?: string | null;
-    createdAt?: string | Date | null;
-  },
-  range?: DateRangeFilter | null
-): boolean {
-  if (!range || range === "ALL") return true;
-  const years = getItemYears(item);
-  if (years.length === 0) return false;
-  return years.some((y) => isYearInDateRange(y, range));
-}
+export {
+  DATE_RANGE_OPTIONS,
+  getItemYears,
+  isYearInDateRange,
+  matchesDateRange,
+};
+export type {
+  CategoryFilter,
+  StatusFilter,
+  SortOption,
+  DateRangeFilter,
+  GenreEntry,
+};
 
 export interface CatalogHeaderProps {
   category: CategoryFilter;
@@ -173,41 +72,27 @@ export function CatalogHeader({
   totalMovies = 0,
   className,
 }: CatalogHeaderProps) {
-  // Normalizar los géneros disponibles a formato { name, count }
-  const normalizedGenres = useMemo(() => {
-    return availableGenres.map((g) => {
-      if (typeof g === "string") {
-        return { name: g, count: undefined };
-      }
-      return g;
-    });
-  }, [availableGenres]);
+  const normalizedGenres = useMemo(
+    () => availableGenres.map((g) => (typeof g === "string" ? { name: g, count: undefined } : g)),
+    [availableGenres]
+  );
 
-  // Generar opciones para el selector desplegable de géneros
   const genreOptions = useMemo<SelectOption<string>[]>(() => {
     const totalCount =
-      category === "GAMES"
-        ? totalGames
-        : category === "MOVIES"
-        ? totalMovies
-        : totalGames + totalMovies;
-
+      category === "GAMES" ? totalGames : category === "MOVIES" ? totalMovies : totalGames + totalMovies;
     const allOption: SelectOption<string> = {
       value: "ALL",
       label: "Todos los géneros",
       badge: totalCount > 0 ? String(totalCount) : undefined,
     };
-
     const genreSelectOptions: SelectOption<string>[] = normalizedGenres.map((g) => ({
       value: g.name,
       label: g.name,
       badge: g.count !== undefined ? String(g.count) : undefined,
     }));
-
     return [allOption, ...genreSelectOptions];
   }, [category, totalGames, totalMovies, normalizedGenres]);
 
-  // Contabilizar filtros activos para el botón de limpieza
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (status !== "ALL") count++;
@@ -230,9 +115,7 @@ export function CatalogHeader({
 
   return (
     <div className={cn("relative z-20 space-y-3.5", className)}>
-      {/* Fila Principal: Selector de Categorías (Izquierda) + Ordenamiento y Buscador (Derecha) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-        {/* Category SpringSegmentedControl */}
         <SpringSegmentedControl
           options={[
             { id: "ALL", label: `Colección (${totalGames + totalMovies})` },
@@ -246,9 +129,7 @@ export function CatalogHeader({
           className="self-start shadow-xs shrink-0"
         />
 
-        {/* Lado derecho: Selector de Ordenamiento + Buscador Global */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-          {/* Sort By Select */}
           <div className="w-full sm:w-52 lg:w-56 shrink-0">
             <CustomSelect<SortOption>
               value={sortBy}
@@ -265,9 +146,9 @@ export function CatalogHeader({
             />
           </div>
 
-          {/* Search Input Bar (Orgánico, con shortcut Ctrl+K / indicador) */}
-          <div className="group/search relative w-full sm:w-72 lg:w-80">
+          <search role="search" className="group/search relative w-full sm:w-72 lg:w-80">
             <Search
+              aria-hidden="true"
               className={cn(
                 "w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200 pointer-events-none",
                 search ? "text-rose-500" : "text-zinc-400 dark:text-zinc-500 group-focus-within/search:text-rose-500"
@@ -275,12 +156,18 @@ export function CatalogHeader({
             />
             <input
               ref={searchInputRef}
-              type="text"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar títulos, géneros o notas..."
               aria-label="Buscar títulos, géneros o notas... (Ctrl+K o /)"
-              className="w-full pl-10 pr-16 py-2 rounded-full bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-hidden focus:border-rose-500/60 focus:ring-2 focus:ring-rose-500/20 transition-all duration-200 shadow-inner"
+              className="w-full pl-10 pr-16 py-2 rounded-full bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-hidden focus:border-rose-500/60 focus:ring-2 focus:ring-rose-500/20 transition-all duration-200 shadow-inner [&::-webkit-search-cancel-button]:appearance-none"
             />
             {search ? (
               <button
@@ -301,13 +188,11 @@ export function CatalogHeader({
                 </kbd>
               </div>
             )}
-          </div>
+          </search>
         </div>
       </div>
 
-      {/* Fila Secundaria: Barra de Filtros Avanzados (Estado Cohesivo + Géneros Desplegables + Rango Fechas + Reset) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2 border-t border-zinc-200/60 dark:border-white/5">
-        {/* Filtro de Estado: Bloque cohesivo que nunca se desarticula */}
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5">
           <span className="text-zinc-400 dark:text-zinc-500 text-[11px] font-mono uppercase tracking-wider hidden sm:inline shrink-0">
             Estado:
@@ -327,9 +212,7 @@ export function CatalogHeader({
           />
         </div>
 
-        {/* Controles de Filtro Avanzado: Selector de Géneros, Selector de Rango de Fechas y Limpiar Filtros */}
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-          {/* Selector Ergonómico de Géneros (Dropdown con búsqueda integrada, badges y ancho holgado) */}
           <div className="w-full sm:w-48 lg:w-52 shrink-0">
             <CustomSelect<string>
               value={selectedGenre || "ALL"}
@@ -347,7 +230,6 @@ export function CatalogHeader({
             />
           </div>
 
-          {/* Selector de Rango de Fechas / Año */}
           {onDateRangeChange && (
             <div className="w-full sm:w-44 lg:w-48 shrink-0">
               <CustomSelect<DateRangeFilter>
@@ -363,7 +245,6 @@ export function CatalogHeader({
             </div>
           )}
 
-          {/* Botón Discreto de Limpiar Filtros con Badge Numérico Activo */}
           {activeFiltersCount > 0 && (
             <button
               type="button"

@@ -14,6 +14,7 @@ export interface BuildUpdatePayloadParams {
   matchedPage: NotionPageDelta;
   game: SteamOwnedGame;
   hours: number;
+  localStatus?: string;
   fetchHltb: (name: string) => Promise<{ mainHours?: number | null; completionistHours?: number | null }>;
   fetchRawg: (name: string) => Promise<any>;
   fetchWikiUrl: (name: string) => Promise<string | null>;
@@ -32,7 +33,7 @@ export interface BuildUpdatePayloadResult {
 export async function buildNotionUpdatePayload(
   params: BuildUpdatePayloadParams
 ): Promise<BuildUpdatePayloadResult> {
-  const { matchedPage, game, hours, fetchHltb, fetchRawg, fetchWikiUrl } = params;
+  const { matchedPage, game, hours, localStatus, fetchHltb, fetchRawg, fetchWikiUrl } = params;
   const props = matchedPage.properties as Record<string, any>;
 
   const horasPropKey = findNotionPropKey(props, ["Horas Jugadas", "Horas", "Playtime"]) || "Horas Jugadas";
@@ -80,8 +81,8 @@ export async function buildNotionUpdatePayload(
     needsUpdate = true;
   }
 
-  // Regla 2: Steam ID (solo si falta o es diferente)
-  if (!currentSteamId || currentSteamId !== game.appId) {
+  // Regla 2: Steam ID (solo si es válido y falta o es diferente)
+  if (game.appId > 0 && (!currentSteamId || currentSteamId !== game.appId)) {
     payloadProps[steamIdPropKey] = { number: game.appId };
     needsUpdate = true;
   }
@@ -107,19 +108,30 @@ export async function buildNotionUpdatePayload(
     }
   }
 
-  // Regla 5: Auto-Culminación HLTB (si horas >= HLTB Principal y no estaba jugado)
+  // Regla 5: Auto-Culminación HLTB o Promoción Activa ("Por Jugar" -> "Jugando")
+  const estadoProp = findNotionProp(props, ["Estado", "Status"]);
+  const buildStatusValue = (name: string) =>
+    estadoProp && "select" in estadoProp ? { select: { name } } : { status: { name } };
+  const normalizedEstado = estadoActual.trim().toLowerCase();
+
   if (
     hltbPrincipal &&
     hltbPrincipal > 0 &&
     hours >= hltbPrincipal &&
-    estadoActual.trim().toLowerCase() !== "jugado"
+    normalizedEstado !== "jugado"
   ) {
-    payloadProps[estadoPropKey] = { status: { name: "Jugado" } };
+    payloadProps[estadoPropKey] = buildStatusValue("Jugado");
     if (!tieneFechaCulm) {
       payloadProps[fechaCulmPropKey] = {
         date: { start: formatLocalDate() },
       };
     }
+    needsUpdate = true;
+  } else if (
+    localStatus === "Jugando" &&
+    (!normalizedEstado || normalizedEstado === "por jugar")
+  ) {
+    payloadProps[estadoPropKey] = buildStatusValue("Jugando");
     needsUpdate = true;
   }
 
@@ -185,6 +197,7 @@ export interface BuildCreatePayloadParams {
   rawgData: any;
   hltbEst: { mainHours?: number | null; completionistHours?: number | null };
   wikiUrl: string | null;
+  localStatus?: string;
 }
 
 export interface BuildCreatePayloadResult {
@@ -199,18 +212,25 @@ export interface BuildCreatePayloadResult {
 export function buildNotionCreatePayload(
   params: BuildCreatePayloadParams
 ): BuildCreatePayloadResult {
-  const { game, hours, rawgData, hltbEst, wikiUrl } = params;
+  const { game, hours, rawgData, hltbEst, wikiUrl, localStatus } = params;
   const roundedHours = Math.round(hours * 10) / 10;
   const autoCulminated = Boolean(hltbEst.mainHours && hours >= hltbEst.mainHours);
-  const initialStatus = autoCulminated || hours > 1 ? "Jugado" : "Por Jugar";
+  const initialStatus = autoCulminated || hours > 1
+    ? "Jugado"
+    : localStatus === "Jugando"
+    ? "Jugando"
+    : "Por Jugar";
 
   const newProps: Record<string, any> = {
     "Título": { title: [{ text: { content: game.name } }] },
-    "Steam ID": { number: game.appId },
     "Horas Jugadas": { number: roundedHours },
     "Plataforma": { select: { name: "PC" } },
     "Estado": { status: { name: initialStatus } },
   };
+
+  if (game.appId > 0) {
+    newProps["Steam ID"] = { number: game.appId };
+  }
 
   if (hours > 0) {
     newProps["Fecha de Inicio"] = { date: { start: formatLocalDate() } };

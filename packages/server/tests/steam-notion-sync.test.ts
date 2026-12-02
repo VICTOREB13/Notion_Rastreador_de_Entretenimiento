@@ -587,5 +587,116 @@ describe("SteamToNotionSyncService & Exact Python Logic Preservation (Fase 3)", 
     expect(upsertCall.steamAppId).toBe(261570);
     expect(upsertCall.notionPageId).toBe("page-ori-definitive");
   });
+
+  it("10. Local Gameplay Push: Sincroniza horas locales más altas, estado 'Jugando' y páginas 'steam-auto-*' hacia Notion", async () => {
+    const notionPage: NotionPageDelta = {
+      id: "page-elden-ring",
+      lastEditedTime: "2026-12-01T10:00:00Z",
+      cover: { type: "external", external: { url: "https://existing.cover/er.jpg" } },
+      properties: {
+        Título: { title: [{ text: { content: "Elden Ring" } }] },
+        "Steam ID": { number: 1245620 },
+        "Horas Jugadas": { number: 40.0 },
+        Portada: { files: [{ type: "external", name: "Cover", external: { url: "https://existing.cover/er.jpg" } }] },
+        Estado: { status: { name: "Por Jugar" } },
+      },
+    };
+
+    mockNotion.fetchAllPages = mock(async () => [notionPage]);
+    mockSteam.getCombinedGames = mock(async () => []); // Incluso si Steam API aún no reporta la sesión local
+
+    mockGameRepo.list = mock(async () => ({
+      total: 1,
+      items: [
+        {
+          id: "local-er-id",
+          notionPageId: "steam-auto-1245620",
+          title: "Elden Ring",
+          cleanTitle: "elden ring",
+          steamAppId: 1245620,
+          playtimeForever: 42.3,
+          playtimeNotion: 40.0,
+          status: "Jugando",
+          genres: "[]",
+          notionGenres: "[]",
+          platform: "PC",
+        } as any,
+      ],
+    }));
+
+    const service = new SteamToNotionSyncService(
+      mockSteam,
+      mockNotion,
+      mockRawg,
+      mockHltb,
+      mockWiki,
+      mockGameRepo,
+      "test_user",
+      "db_games_123",
+      0
+    );
+
+    const result = await service.syncSteamToNotion();
+    expect(result.updatedNotion).toBe(1);
+    expect(mockNotion.updatePage).toHaveBeenCalledTimes(1);
+
+    const updateProps = (mockNotion.updatePage as any).mock.calls[0][1].properties;
+    expect(updateProps["Horas Jugadas"].number).toBe(42.3);
+    expect(updateProps["Estado"].status.name).toBe("Jugando");
+
+    // Debe coalescer el ID local de steam-auto-* al UUID real de Notion
+    const upsertCall = (mockGameRepo.upsert as any).mock.calls[0][0];
+    expect(upsertCall.notionPageId).toBe("page-elden-ring");
+    expect(upsertCall.playtimeNotion).toBe(42.3);
+  });
+
+  it("11. syncGameToNotion: Empuja cambios de una sesión específica directamente a Notion vía getPage", async () => {
+    const notionPage: NotionPageDelta = {
+      id: "page-hades",
+      lastEditedTime: "2026-12-01T10:00:00Z",
+      cover: { type: "external", external: { url: "https://existing.cover/hades.jpg" } },
+      properties: {
+        Título: { title: [{ text: { content: "Hades" } }] },
+        "Steam ID": { number: 1145360 },
+        "Horas Jugadas": { number: 12.0 },
+        Portada: { files: [{ type: "external", name: "Cover", external: { url: "https://existing.cover/hades.jpg" } }] },
+        Estado: { status: { name: "Por Jugar" } },
+      },
+    };
+
+    mockNotion.getPage = mock(async () => notionPage);
+    mockGameRepo.findById = mock(async () => ({
+      id: "local-hades",
+      notionPageId: "page-hades",
+      title: "Hades",
+      cleanTitle: "hades",
+      steamAppId: 1145360,
+      playtimeForever: 13.4,
+      playtimeNotion: 12.0,
+      status: "Jugando",
+      platform: "PC",
+    } as any));
+
+    const service = new SteamToNotionSyncService(
+      mockSteam,
+      mockNotion,
+      mockRawg,
+      mockHltb,
+      mockWiki,
+      mockGameRepo,
+      "test_user",
+      "db_games_123",
+      0
+    );
+
+    const synced = await service.syncGameToNotion("local-hades");
+    expect(synced).toBe(true);
+    expect(mockNotion.getPage).toHaveBeenCalledWith("page-hades");
+    expect(mockNotion.updatePage).toHaveBeenCalledTimes(1);
+
+    const updateProps = (mockNotion.updatePage as any).mock.calls[0][1].properties;
+    expect(updateProps["Horas Jugadas"].number).toBe(13.4);
+    expect(updateProps["Estado"].status.name).toBe("Jugando");
+  });
 });
 

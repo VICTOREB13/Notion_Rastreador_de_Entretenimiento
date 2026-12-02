@@ -1,20 +1,55 @@
 ---
 tipo: changelog
 proyecto: Notion_Rastreador_de_Entretenimiento
-version: v2.6.1
+version: v2.7.0
 estado: activo
-fecha: 2026-11-01
-tags: [proyecto, changelog, versiones, release, quality-gate, v2, docker, nextjs16, hono, v2.6.1]
+fecha: 2026-12-01
+tags: [proyecto, changelog, entretenimiento, release-pipeline, bun, nextjs]
 ---
 
 # Registro de Cambios (Changelog) - Notion Rastreador de Entretenimiento
 
 Todos los cambios notables de este proyecto se documentarán en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y [Semantic Versioning](https://semver.org/lang/es/).
 
-> **Instrucción para DevOps-Engineer & Backend-Architect:**
+> **Instrucción para `release-pipeline` & `vsa-contracts`:**
 > 1. Este archivo es la **fuente única de verdad** para los cortes de versión y las notas oficiales de **GitHub Releases** (`gh release create`).
 > 2. Mantén un estándar técnico riguroso (Anti-Slop): incluye métricas cuantitativas, rutas exactas de archivos, clases y justificación de la causa raíz.
 > 3. Queda prohibido el uso de viñetas genéricas como "mejoras varias" o "bugs corregidos".
+
+---
+
+## [2.7.0] - 2026-12-01 (Modernización Web Integral W3C/WHATWG, Top Layer Nativo, Anchor Positioning y WCAG 2.1 AA)
+
+### Added
+- **Contrato `Viewport` y Prevención FOUC (`apps/web/src/app/layout.tsx`):**
+  - Exportado `export const viewport: Viewport` con `colorScheme: "light dark"` y `themeColor` adaptativo (`#fafafa` claro / `#09090b` oscuro), junto a script síncrono mínimo en `<head>` para sincronizar `.dark`/`.light` y `meta[name="color-scheme"]` antes del primer pintado.
+- **Animación Circular View Transitions y Scrollbars W3C (`apps/web/src/app/globals.css`, `theme.tsx`, `ThemeToggle.tsx`):**
+  - Añadidas reglas `::view-transition-old(root)`, `.vt-active::view-transition-new(root)` y `@keyframes vt-expand` con soporte `@media (prefers-reduced-motion: reduce)`.
+  - Corregido el ciclo de vida en `theme.tsx` moviendo el retiro de `.vt-active` de `transition.ready` a `transition.finished`, sincronizando `root.style.colorScheme = active` y escuchando eventos `storage` entre pestañas.
+  - Estandarizadas las barras de desplazamiento con `scrollbar-color` y `scrollbar-width: thin` (contraste `>= 3:1` con `--scrollbar-thumb` y `--scrollbar-track`) y respaldo `@supports not (scrollbar-color: auto)`.
+- **Navegación por Teclado en Selectores y Controles Segmentados:**
+  - `CustomSelect.tsx` (+ `customSelectHelpers.ts`): navegación completa con `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Escape` y `aria-activedescendant`, saltando opciones deshabilitadas mediante `getNextEnabledOptionIndex`.
+  - `SpringSegmentedControl.tsx`: *roving tabindex* (`tabIndex={0 | -1}`), navegación `ArrowLeft`/`ArrowRight`/`Home`/`End` consciente de RTL (`getNextSegmentedIndex`) y posicionamiento de píldora con CSS Anchor Positioning (`@supports (left: anchor(left))`) con respaldo `offsetLeft`.
+
+### Changed & Refactored
+- **Modales en Top Layer Nativo (`DialogModal.tsx` & `ItemDetailModal.tsx` + `ItemAiAnalysisSection.tsx`):**
+  - Migrado `DialogModal.tsx` a `<dialog>` nativo con `showModal()`, `useId()`, `closedby="any"|"none"` con respaldo de puntero (`pointerdown`/`pointerup` fuera de `getBoundingClientRect()`), `overscroll-behavior: contain` en `dialog:modal` y `dialog::backdrop` (`overflow: hidden`) y animación `@starting-style` + `allow-discrete`.
+  - Eliminados `modalStack`, `useModalLock`, listeners manuales de `Escape` y mutaciones a `document.body.style.overflow`. Unificado `ItemDetailModal.tsx` sobre `DialogModal` (`239` LoC).
+- **Selectores en Top Layer con Popover API (`CustomSelect.tsx`):**
+  - Promovida la lista de opciones a `popover="auto"` con `anchorName` / `positionAnchor` únicos por instancia (`useId()`), `position-area: block-end span-inline-end` y `position-try-fallbacks: flip-block, flip-inline` bajo `@supports (position-area: block-end)` con respaldo de coordenadas.
+- **Sincronización Bidireccional Real Web/Steam ➔ Notion SSoT (`game.repository.ts`, `notion-sync.service.ts`, `steam-notion-sync.service.ts`, `daemon/scheduler.ts`, `page.tsx`):**
+  - Eliminada la sobrescritura prematura de `lastSyncAt` en `updatePlaytime()`/`updateStatus()` y añadido lookback de `120s` sobre `last_edited_time` en `NotionSyncService` para capturar ediciones dentro del mismo minuto en Notion.
+  - `DaemonScheduler.runBidirectionalSyncCycle()` reconcilia Notion SSoT ➔ SQLite y empuja cambios locales/Steam ➔ Notion en arranque y en cada ciclo periódico; `SteamLiveService` y `PlaytimeTrackerService` disparan `syncGameToNotion(gameId)` al iniciar o cerrar sesiones en vivo.
+  - `SteamToNotionSyncService` fusiona horas locales (`Math.max`), promueve `"Por Jugar" -> "Jugando"`, reconcilia registros `steam-auto-*` y `POST /api/sync/notion` ejecuta reconciliación completa por defecto (`forceFullSync: true`).
+  - Añadido botón `"Sync Notion"` en el header (`page.tsx`) y etiquetas explícitas `"Enviar a Notion"` / `"Traer de Notion"` en `TelemetryModal.tsx`.
+- **Resiliencia Docker ante Discos Lentos y Parche de Seguridad Next.js (`client.ts`, `docker-entrypoint.sh`, `index.ts`, `app.ts`, `docker-compose.yml`, `route.ts`, `apps/web/package.json`):**
+  - Añadido `waitForDatabase()` con backoff exponencial (`2s..15s`) y `PRAGMA busy_timeout = 15000`; `docker-entrypoint.sh` reintenta `prisma db push` hasta 20 veces; `index.ts` mantiene el servidor vivo reportando `503 waiting_for_db` en `/healthz` hasta que la base de datos responde; ampliado `start_period: 120s` y `retries: 12` en `docker-compose.yml`.
+  - Actualizado `next` de `16.4.3` a `^16.4.6` resolviendo la vulnerabilidad reportada por `SecurityFatalError`.
+- **Tarjetas Semánticas `<article>`, Landmark `<search>`, `IntersectionObserver` y `toSorted()`:**
+  - Convertida la raíz de `SpotlightCard.tsx` a `<article>` y aplicado el patrón de botón estirado (`<button type="button" className="card-action">` + `.card-action::after` + `:has(.card-action)`) en `GameCard.tsx` y `MovieCard.tsx`, junto con `decoding="async"` en imágenes (`GameCard.tsx`, `MovieCard.tsx`, `ItemDetailModal.tsx`).
+  - Migrado el buscador de `CatalogHeader.tsx` (+ `catalogFilters.ts`) a `<search role="search">` con `type="search"`, `inputMode="search"` y `enterKeyHint="search"`.
+  - Reemplazado el listener continuo de scroll en `ScrollToTop.tsx` por un centinela `IntersectionObserver` (`300px`), movido el fondo radial de `body` a capa GPU `body::before`, y sustituido `[...games].sort()` / `[...movies].sort()` por `.toSorted()` en `page.tsx`.
+  - Sincronizada la versión a `2.7.0` en `package.json`, `apps/web/package.json` y artefactos SSoT.
 
 ---
 
@@ -250,7 +285,7 @@ Todos los cambios notables de este proyecto se documentarán en este archivo sig
 
 ---
 
-## [1.0.0] - 2026-10-25 (Migración Integral a Arquitectura V8 SDLC Git-Native)
+## [1.0.0] - 2026-10-25 (Migración Integral a Arquitectura Base SDLC Git-Native)
 
 ### Added & Modularized
 - **Normalización de Artefactos Vivos Perpetuos (Zero-Touch Policy):**
@@ -267,7 +302,7 @@ Todos los cambios notables de este proyecto se documentarán en este archivo sig
   - Normalización de frontmatter YAML a formato plano estrictamente en snake_case sin objetos anidados ni colons desprotegidos para compatibilidad nativa con Obsidian Properties.
 
 ### Quality Gate & DevOps
-- **Auditoría Inicial del Arnés (Systems-Auditor):**
+- **Auditoría Inicial del Arnés (`quality-gate`):**
   - Evaluación integral de la pirámide de pruebas de 3 niveles en `artifacts/audit_reports/audit_report.md`.
   - Diagnóstico de arnés: Clasificación como `Harness Defect` y `Code Defect` debido a la ausencia de tests unitarios co-localizados en los scripts legados.
   - Veredicto inicial: `FAIL` como mecanismo de protección de calidad hasta la implementación de la fase TDD de VSA.

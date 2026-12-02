@@ -1,121 +1,98 @@
 ---
 tipo: implementation_plan
 proyecto: Notion_Rastreador_de_Entretenimiento
-iteracion: v2.6.0
+iteracion: v2.7.0
 estado: activo
-fecha: 2026-11-01
-tags: [plan, refactorizacion, ui-ux, sync-notion, search-bar, analytics-modal, floating-dock, v2.6.0]
+fecha: 2026-11-28
+tags: [proyecto, implementation_plan, entretenimiento, sdd, tdd, nextjs]
 ---
 
-# 🎯 Plan de Implementación: Refactorización UI/UX, Sincronización Notion y Ergonomía Visual (v2.6.0)
+# 🎯 Plan de Implementación: Modernización Web Integral (`modern-web-guidance` v2.7.0)
 
-> **Instrucción para Project-Planner:** Hoja de ruta técnica para resolver los 7 hallazgos de diseño, ergonomía y funcionalidad identificados para la versión v2.6.0.
-> **Principio YAGNI & SDD:** Todo endpoint nace de un contrato formal en `api_spec.md` y suite TDD antes de codificar la solución.
+> **Instrucción para `orchestration-planning` (Orquestador Principal):** Hoja de ruta técnica bajo la **Arquitectura VE-CORE (Victor Engineer Core)** para implementar las mejoras de plataforma web moderna (HTML/CSS/DOM/Accesibilidad/Core Web Vitals) auditadas en `apps/web`, cumpliendo el principio YAGNI y cero dependencias externas innecesarias.
+> **Principio YAGNI & SDD:** Toda modificación nace alineada a los contratos en [[PRJ_Notion_Rastreador_de_Entretenimiento_design_system|Sistema de Diseño]] y [[PRJ_Notion_Rastreador_de_Entretenimiento_api_spec|Especificación de API]] con validación TDD previa.
 
 ---
 
 ## 🎯 Objetivo de la Iteración
 
-Perfeccionar la experiencia de usuario (UX) e interfaz gráfica (UI) de la aplicación web, resolver inconsistencias visuales en filtros, búsqueda y analíticas, incorporar la sincronización directa hacia Notion desde la interfaz, y optimizar la navegación eliminando elementos flotantes que colisionan con el contenido.
+Modernizar la capa frontend (`apps/web`) hacia estándares **Baseline W3C/WHATWG** y **Next.js 16**: reparar la animación circular de **View Transitions** en modo oscuro/claro, declarar el contrato `Viewport`, estandarizar **scrollbars W3C**, migrar modales al **Top Layer nativo (`<dialog>`)**, elevar menús desplegables con **Popover API + CSS Anchor Positioning**, corregir la accesibilidad **WCAG 2.1 AA** en tarjetas (`<article>` + botón estirado `::after`) y controles segmentados (*roving tabindex*), optimizar composición GPU en scroll y adoptar semántica HTML moderna (`<search>`, `decoding="async"`, `toSorted()`).
 
 ---
 
-## 🛠️ Desglose de Fases de Ejecución
+## 🛠️ Fases de Ejecución (VE-CORE)
 
-### Fase 1: Sincronización Directa con Notion (`POST /api/sync/notion`)
-- **Problema:** En el modal de telemetría existe sincronización Steam ➔ Notion, pero no hay un disparador para sincronizar o reconciliar Notion ➔ Base de datos local (SQLite).
-- **Acciones Técnicas:**
-  1. **SDD Contrato:** Declarar `POST /api/sync/notion` en `artifacts/architecture/api_spec.md`.
-  2. **Backend:**
-     - En `packages/server/src/controllers/sync.controller.ts`, agregar endpoint `POST /notion` que ejecute `notionSyncService.syncGames()` y `notionSyncService.syncMovies()` en paralelo o secuencia controlada.
-     - Emitir evento Server-Sent Events `catalog_updated` al culminar y devolver las estadísticas consolidadas.
-  3. **Frontend:**
-     - En `apps/web/src/lib/api.ts` y `hooks.ts`, crear `triggerNotionSync` y `useSyncNotionMutation`.
-     - En `TelemetryModal.tsx`, agregar una tarjeta simétrica a la de Steam titulada "Sincronización Notion ➔ App" con botón reactivo "Sincronizar Notion ahora", feedback de spinner y alertas de estado.
-  4. **TDD:** Agregar test unitario en `packages/server/tests/steam-notion-endpoints.test.ts`.
+```
++----------------- [ TIMELINE: ITERATION PHASES ] -----------------+
+|                                                                  |
+|  ●  01  Fase 1: Especificacion SDD y Tokens de Plataforma         |
+|     │   - Alinear design_system.md (color-scheme, dialog, popover)|
+|     │   - Confirmar paridad 24/24 en lint_contracts.ts           |
+|     ▼                                                            |
+|  ●  02  Fase 2: Construccion TDD (stack-enterprise + test-craft) |
+|     │   - P0: View Transitions CSS, Viewport Next.js, Scrollbars |
+|     │   - P1: <dialog>, popover="auto", tarjetas ::after, roving   |
+|     │   - P2: GPU body::before, IntersectionObserver, <search>   |
+|     ▼                                                            |
+|  ○  03  Fase 3: Quality Gate y Auditoria ODD (quality-gate)      |
+|     │   - Piramide 3 niveles + DOM < 800 + Playwright MCP WCAG   |
+|     │   - SkillScorer VE-CORE 100/100 + audit_report.md PASS     |
+|     ▼                                                            |
+|  ○  04  Fase 4: Release Engineering (release-pipeline)           |
+|         - Bump 2.7.0 + extraccion regex desde changelog_v1.md    |
+|         - Tag v2.7.0 + gh release create con dist/RELEASE_NOTES  |
+|                                                                  |
++------------------------------------------------------------------+
+```
 
----
+### Fase 1: Especificación SDD y Contratos de Plataforma Web (`orchestration-planning` / `vsa-contracts`)
+1. Verificar que los cambios propuestos son estrictamente de plataforma cliente en `apps/web`, preservando intactos los 24 endpoints en [[PRJ_Notion_Rastreador_de_Entretenimiento_api_spec|Especificación de API]] (`bun run lint:contracts`).
+2. Confirmar la especificación de tokens de plataforma (`color-scheme`, `scrollbar-color`, `::view-transition-new(root)`, `<dialog>`, `popover="auto"`) en [[PRJ_Notion_Rastreador_de_Entretenimiento_design_system|Sistema de Diseño]].
+3. Despachar contexto quirúrgico a subagentes ejecutores mediante `bun run pack:task --capability stack-enterprise`.
 
-### Fase 2: Corrección de Estados Cortados y Rediseño de la Barra de Filtros
-- **Problema:** Los botones de "Estado" (`En Curso / Jugando`, `Pendientes`, `Completados`) sufren corte vertical por `overflow-x-auto pb-1` en `CatalogHeader.tsx`. Además, la barra de filtros tiene 3 niveles apilados que sobrecargan la vista.
-- **Acciones Técnicas:**
-  1. **Solución Inmediata de Clipping:** Eliminar el corte vertical en `CatalogHeader.tsx` ajustando `py-1.5` holgado o permitiendo `flex-wrap` responsive para que las píldoras respiren holgadamente sin cortar sus trazos descendentes ('g', 'j', 'p') ni los bordes de foco.
-  2. **Refactorización Innovadora de Barra de Control (Linear / Raycast Style):**
-     - Consolidar la barra superior en un diseño cohesivo de 2 niveles:
-       - **Línea Superior:** `SpringSegmentedControl` de Categorías (`Colección`, `Videojuegos`, `Películas`) a la izquierda; Selector de Ordenamiento ("Sort by") y Buscador a la derecha.
-       - **Línea Inferior de Filtros Contextuales:** Píldoras de Estado rediseñadas con badges numéricos de conteo y selector horizontal de géneros con máscara de degradado lateral (*fade mask*) y botón de limpieza ("Reset filters").
+### Fase 2: Construcción Guiada por TDD (`stack-enterprise` / `test-craft` / `amicro`)
+1. **Pruebas TDD Previas (Fase Red en `apps/web/tests/web.test.ts`):**
+   - Definir tests unitarios y de contrato DOM/CSS para: exportación tipada `viewport` en `layout.tsx`, keyframes `vt-expand` y `scrollbar-color` en `globals.css`, semántica `<dialog>` + `useId()` en `DialogModal.tsx`, atributo `popover="auto"` y navegación por flechas en `CustomSelect.tsx`, *roving tabindex* en `SpringSegmentedControl.tsx`, raíz `<article>` + `.card-action::after` en tarjetas, landmark `<search>` y uso de `toSorted()` en `page.tsx`.
+2. **Prioridad P0 — Theming, Viewport, View Transitions y Scrollbars W3C:**
+   - En `apps/web/src/app/layout.tsx`: exportar `export const viewport: Viewport = { colorScheme: "light dark", themeColor: [...] }` removiendo hardcoding innecesario.
+   - En `apps/web/src/app/globals.css`: declarar `color-scheme: light dark` en `:root` (`.dark` / `.light`), añadir reglas completas para `::view-transition-old(root)` / `.vt-active::view-transition-new(root)` con `@keyframes vt-expand` para reparar la transición circular de [`theme.tsx`](apps/web/src/lib/theme.tsx), y reemplazar `::-webkit-scrollbar` por `scrollbar-color` + `scrollbar-width: thin` con `@supports not (scrollbar-color: auto)`.
+   - En `apps/web/src/lib/theme.tsx`: sincronizar `root.style.colorScheme = active`.
+3. **Prioridad P1 — Modales `<dialog>`, Desplegables `popover="auto"`, Tarjetas `<article>` y Roving Tabindex:**
+   - En `apps/web/src/components/ui/DialogModal.tsx`: migrar a `<dialog ref={dialogRef} aria-labelledby={titleId}>` usando `showModal()` y `useId()`, eliminando `modalStack`, z-index manual, listener manual de `Escape` y mutación de `document.body.style.overflow`. Contener scroll vía CSS (`dialog:modal { overscroll-behavior: contain; } dialog::backdrop { ... }`).
+   - En `apps/web/src/components/detail/ItemDetailModal.tsx`: consolidar sobre `DialogModal` eliminando el overlay duplicado independiente.
+   - En `apps/web/src/components/ui/CustomSelect.tsx`: promover lista de opciones con `popover="auto"` al Top Layer y posicionar con CSS Anchor Positioning (`position-anchor`, `position-area: block-end span-inline-end`, `position-try-fallbacks: flip-block, flip-inline`) más fallback `@supports`, añadiendo navegación de teclado `ArrowDown`/`ArrowUp`/`Enter` y `aria-activedescendant`.
+   - En `apps/web/src/components/ui/SpringSegmentedControl.tsx`: implementar *Roving tabindex* (`tabIndex={isSelected ? 0 : -1}`) con flechas `ArrowLeft`/`ArrowRight` y evaluar reducción de medición imperativa `offsetLeft` vía CSS Anchor Positioning / View Transitions.
+   - En `apps/web/src/components/brand/SpotlightCard.tsx`, `GameCard.tsx` y `MovieCard.tsx`: cambiar raíz interactiva a `<article>`, envolver título en `<button type="button" className="card-action">` y aplicar estirado CSS (`:has(.card-action)` + `.card-action::after`) elevando enlaces/badges secundarios con `z-index: 1`.
+4. **Prioridad P2 — GPU Background, Scroll Centinela, Landmark `<search>` e Inmutabilidad:**
+   - En `apps/web/src/app/globals.css`: retirar `background-attachment: fixed` y `overflow-x: hidden` de `body`, trasladando el fondo fijo a pseudoelemento GPU `body::before` (`position: fixed; inset: 0; pointer-events: none; z-index: -1`).
+   - En `apps/web/src/components/layout/ScrollToTop.tsx`: reemplazar listener continuo por frame con un centinela DOM observado vía `IntersectionObserver` (`300px`).
+   - En `apps/web/src/components/catalog/CatalogHeader.tsx`: envolver input en `<search role="search">` con `type="search"`, `inputMode="search"` y `enterKeyHint="search"`.
+   - En `apps/web/src/app/page.tsx`: reemplazar `[...games].sort(...)` por `games.toSorted(...)`.
+   - En `GameCard.tsx`, `MovieCard.tsx` e `ItemDetailModal.tsx`: añadir `decoding="async"` en etiquetas `<img>`.
 
----
+### Fase 2B: Sincronización Bidireccional Real (App/Steam ➔ Notion SSoT), Resiliencia Docker/HDD y Seguridad Next.js (`vsa-contracts` / `stack-enterprise`)
+1. **Sincronización Real hacia Notion al Jugar y en Daemon (`packages/database`, `packages/server`):**
+   - **No contaminar `lastSyncAt` localmente (`game.repository.ts`):** `updatePlaytime()` y `updateStatus()` dejan intacto `lastSyncAt` salvo cuando `playtimeNotion` es sincronizado, evitando que el guardia anti-loop descarte ediciones reales en Notion.
+   - **Lookback de Marca de Agua (`notion-sync.service.ts`):** Ventana de seguridad de 2 minutos (`WATERMARK_LOOKBACK_MS = 120_000`) sobre `last_edited_time` y persistencia de `page.lastEditedTime` como `lastSyncAt` para capturar ediciones dentro del mismo minuto en Notion SSoT; `POST /api/sync/notion` ejecuta reconciliación completa por defecto (`forceFullSync: true`).
+   - **Push Inmediato + Daemon Bidireccional (`steam-notion-sync.service.ts`, `steam-notion-payload.helper.ts`, `steam-live.service.ts`, `playtime-tracker.service.ts`, `daemon/scheduler.ts`):**
+     - `DaemonScheduler.runBidirectionalSyncCycle()` ejecuta en arranque y cada ciclo periódico: (1) Pull desde Notion SSoT (`syncGames`, `syncMovies` con full sync cada 10 ciclos) y (2) Push desde Steam y cambios locales SQLite hacia Notion (`syncSteamToNotion()`).
+     - `SteamToNotionSyncService` fusiona `Math.max(steamHours, localGame.playtimeForever)`, promueve `"Por Jugar" -> "Jugando"` cuando `localStatus === "Jugando"`, reconcilia registros pendientes (`steam-auto-*`, `playtimeForever > playtimeNotion`) y expone `syncGameToNotion(gameId)` vía `GET /v1/pages/:id` para sincronizar al instante cuando inicia o finaliza una sesión en vivo.
+2. **Botón de Acceso Directo en UI (`apps/web/src/app/page.tsx`, `TelemetryModal.tsx`):**
+   - Botón `"Sync Notion"` directo en el header (`BrandHeader` `actions`) que ejecuta push `Web/Steam ➔ Notion` seguido de reconciliación `Notion SSoT ➔ Web`, y etiquetas explícitas `"Enviar a Notion"` / `"Traer de Notion"` en `TelemetryModal.tsx`.
+3. **Resiliencia en Docker ante Discos Lentos / DB No Desplegada (`client.ts`, `docker-entrypoint.sh`, `index.ts`, `app.ts`, `docker-compose.yml`, `route.ts`):**
+   - `PRAGMA busy_timeout = 15000` + `waitForDatabase()` con backoff exponencial (`2s..15s`) en `@repo/database`.
+   - `docker-entrypoint.sh` reintenta `prisma db push` hasta 20 veces con backoff progresivo antes de ceder el control.
+   - `packages/server/src/index.ts` levanta HTTP inmediatamente (`GET /healthz` responde `503 waiting_for_db` hasta que `waitForDatabase()` completa y arranca el daemon, sin `process.exit(1)`), `docker-compose.yml` amplía `start_period: 120s` / `retries: 12`, y el proxy `route.ts` reintenta peticiones idempotentes transitorias (`GET`/`HEAD`).
+4. **Parche de Seguridad Next.js (`apps/web/package.json`):**
+   - Actualización de `next` a `^16.4.6` eliminando el aviso `SecurityFatalError` de `16.4.3`.
 
-### Fase 3: Corrección Quirúrgica de la Barra de Búsqueda
-- **Problema:** El placeholder `"Buscar por título, género o notas... (Ctrl+K o /)"` duplica el texto del atajo que a su vez se renderiza como una etiqueta absoluta `<kbd>Ctrl+K</kbd>`, provocando que en anchos reducidos el badge blanco se superponga directamente sobre `(Ctr`.
-- **Acciones Técnicas:**
-  1. Simplificar el placeholder a: `"Buscar por título, género o notas..."`.
-  2. Posicionar el badge `<kbd>Ctrl+K</kbd>` en el extremo derecho con padding defensivo en el input (`pr-16`), garantizando que jamás colisione con el texto escrito ni con el placeholder.
-  3. Preservar el botón de limpieza "X" cuando el campo contiene texto con animación suave de rotación.
+### Fase 3: Quality Gate & Auditoría ODD (`quality-gate`)
+1. Ejecutar Nivel 1 y Nivel 2: `bun test`, `bun run typecheck`, `bun run web:build`, `bun run validate` y `bun run score:skills` (meta: `100 / 100 pts`).
+2. Ejecutar Nivel 3 (Playwright MCP / Verificación Interactiva): validar onda expansiva de cambio de tema, cierre *light-dismiss* y teclado en `CustomSelect`, trampa de foco nativa y cierre `Escape` en `<dialog>`, navegación por teclado en tarjetas `<article>`, ausencia de errores en consola y conteo DOM `< 800` nodos.
+3. Registrar dictamen `veredicto: PASS` y `puntuacion_calidad: 100` en `artifacts/audit_reports/audit_report.md`.
 
----
-
-### Fase 4: Simetría, Centrado y Alineación de KPIs en `AnalyticsModal.tsx`
-- **Problema:** En el modal de analíticas, las 4 tarjetas de KPI tienen alturas desiguales y tipografías dispares (Card 1 y 4 con texto plano sin badge, Card 2 y 3 con badges e íconos adicionales), provocando una alineación vertical rota.
-- **Acciones Técnicas:**
-  1. Estandarizar la cuadrícula de 4 columnas bajo una estructura unificada `flex flex-col justify-between h-full min-h-[145px] p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950/70 border`:
-     - **Header:** Etiqueta en `text-xs font-semibold uppercase tracking-wider text-zinc-500` e ícono estilizado con caja de color translúcido (Ámbar, Rosa, Azul, Púrpura).
-     - **Métrica Principal:** Número principal destacado (`text-3xl font-extrabold font-display tracking-tight text-zinc-900 dark:text-zinc-100`) con sufijo de unidad consistente (`hrs`, `títulos`).
-     - **Footer Alineado:** Subtexto con badge e indicador alineados uniformemente en la base de las 4 tarjetas (ej. `En Steam`, `Completados`, `Vistas`, `En Cine`), logrando balance y simetría visual perfecta.
-
----
-
-### Fase 5: Eliminación de Redundancia en Ratio de Finalización
-- **Problema:** Existe una duplicidad exacta entre la columna "Tasa de Finalización: 66.4%" en `ConsolidatedMetricBand` y la tarjeta gráfica `SegmentedProgressCard` ("Ratio de Finalización: 66.4% / Target 50%") justo debajo.
-- **Acciones Técnicas:**
-  1. **Conservar:** `SegmentedProgressCard` en la sección analítica, ya que provee la barra de progreso segmentada interactiva, meta porcentual y visualización visual superior.
-  2. **Reemplazar en `ConsolidatedMetricBand`:** Sustituir la columna redundante por una métrica de alto valor que actualmente no tiene visibilidad en el encabezado:
-     - **Racha de Juego Activa (`Racha de Días`)**: mostrando `streakDays` días consecutivos (dato provisto por el backend en `summary.currentStreakDays`).
-     - De esta forma, la banda superior exhibe 4 métricas complementarias sin duplicidad: 1) Juegos Totales, 2) Horas Steam, 3) Racha Activa, 4) Películas y Series.
-
----
-
-### Fase 6: Evolución y Reorganización de la Barra Inferior Flotante (`FloatingIslandNavDock`)
-- **Problema:** El dock flotante inferior (`fixed bottom-6 z-40`) choca visualmente con las tarjetas del catálogo al scrollear, duplica botones ya presentes en el header (`BrandHeader` y `CatalogHeader`) y reduce el espacio útil de pantalla en dispositivos móviles.
-- **Acciones Técnicas:**
-  1. **Concepto Seleccionado (Header-First / Canvas Limpio):**
-     - Reubicar el acceso directo al modal de **"Analíticas"** en el `BrandHeader` superior (junto al botón de "Telemetría & IA").
-     - La selección de categorías (`Colección`, `Juegos`, `Películas`) queda soberanamente en el `CatalogHeader`.
-     - Retirar el dock flotante fijo inferior de la página principal para dejar un canvas de navegación 100% limpio y sin obstrucciones.
-     - Preservar el botón flotante discreto de "Volver arriba" (`ScrollToTop.tsx`) en la esquina inferior derecha.
-
----
-
-### Fase 7: Validación Integral, Testing Pyramid & Release v2.6.0
-1. Ejecutar pirámide de pruebas completa (`bun test` con 259+ tests).
-2. Verificación de contratos SDD (`bun run lint:contracts`) y validación de esquemas (`bun run validate`).
-3. Chequeo estricto de tipos (`bun run typecheck`) y compilación de producción Next.js (`bun run web:build`).
-4. Bump a `v2.6.0` en `package.json` (gracias al SSoT centralizado en `version.ts`), actualización de changelog, commit semántico, tag y push a GitHub.
-
----
-
-### Fase 8: Barra Unificada de Filtros, Selector Ergonómico de Géneros, Filtro de Fechas, Poda Masiva (-2,000+ LoC) y Microinteracciones Táctiles (v2.6.1)
-- **Problemas Identificados:**
-  1. `CatalogHeader.tsx`: La hilera horizontal de decenas de géneros desbordaba la pantalla, haciendo que `ESTADO:` y `GÉNERO:` compartieran fila y provocaran que opciones como `Completados / Vistos` se cortaran a una tercera línea solitaria.
-  2. Falta de filtrado por rango de fechas/años para consultar lanzamientos o actividad temporal.
-  3. Acumulación de código huérfano y slop (>2,000 LoC en scripts obsoletos, componente dock retirado y aserciones estáticas de CSS).
-  4. Carencia de micro-feedback táctil elástico en las tarjetas de catálogo y excesivo padding residual por el dock retirado.
-- **Acciones Técnicas:**
-  1. **Barra Unificada de Filtros (2 niveles simétricos):**
-     - Nivel 1: SegmentedControl de categorías (`Colección`, `Videojuegos`, `Películas`) a la izquierda; Buscador (`<kbd>Ctrl+K</kbd>`) y Selector de Ordenamiento (`CustomSelect`) a la derecha.
-     - Nivel 2: SegmentedControl indivisible de Estado (`Todos`, `En Curso`, `Pendientes`, `Completados`); selector desplegable de géneros con búsqueda integrada (`searchable`), badges de conteo y ancho responsive; selector de rango de fecha/año (`DATE_RANGE_OPTIONS`); y botón reactivo "Limpiar filtros" con badge contador.
-  2. **Lógica de Fechas Pura:** Funciones `getItemYears`, `isYearInDateRange` y `matchesDateRange` conectadas a `BentoCatalogGrid.tsx` y `page.tsx`.
-  3. **Poda Masiva (-2,000+ LoC):**
-     - Eliminación de scripts muertos en `scripts/` (1,280 LoC).
-     - Eliminación de `FloatingIslandNavDock.tsx` (152 LoC).
-     - Limpieza de tests estáticos en `apps/web/tests/web.test.ts` (~650 LoC).
-  4. **Microinteracciones y Microanimaciones:**
-     - Feedback táctil `active:scale-[0.985]` en `GameCard` y `MovieCard`.
-     - Transición suave de carga de portadas (`transition-opacity duration-300`).
-     - Respeto estricto de accesibilidad con `motion-reduce:transform-none`.
-     - Reubicación de `ScrollToTop` a `bottom-8` y reducción de padding inferior en `page.tsx` a `pb-16`.
-     - Purga de `.glow-crimson` en `globals.css`.
-  5. **Centralización Inteligente de Versión:**
-     - Actualización a `2.6.1` en `package.json` consumida por `APP_VERSION` en `@/lib/version.ts` sin hardcoding.
-  6. **Validación y Release:** Pirámide de testing completa en verde, commit semántico y tag `v2.6.1`.
+### Fase 4: Release Engineering y Cierre de Versión (`release-pipeline`)
+1. Inspección diferencial (`git log v2.6.1..HEAD --oneline` y `git diff`).
+2. Sincronización de versión a `2.7.0` en `package.json` y `apps/web/package.json` (SSoT en `apps/web/src/lib/version.ts`).
+3. Redacción de notas cuantitativas en `artifacts/planning/changelog_v1.md` y extracción automática hacia `dist/RELEASE_NOTES.md` con regex JS-compatible (`##\s*\[{clean_ver}\][^\n]*\n([\s\S]*?)(?=\n##\s*\[|$)`).
+4. Commit semántico `chore(release): v2.7.0`, tag anotado `git tag -a v2.7.0 -m "Release v2.7.0"` y publicación oficial con `gh release create v2.7.0 dist/* --notes-file dist/RELEASE_NOTES.md`.

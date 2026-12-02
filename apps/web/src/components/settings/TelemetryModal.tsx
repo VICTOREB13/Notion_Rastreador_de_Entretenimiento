@@ -132,16 +132,16 @@ export function TelemetryModal({ isOpen, onClose }: TelemetryModalProps) {
         {/* SECTION 1: Service Telemetry Grid */}
         <ServicesTelemetryGrid telemetry={telemetry} />
 
-        {/* SECTION 2: Kinetic Manual Sync Cards (Steam ➔ Notion & Notion ➔ App) */}
+        {/* SECTION 2: Kinetic Manual Sync Cards (Web/Steam ➔ Notion & Notion ➔ Web) */}
         <div className="space-y-3">
           <div className="space-y-1.5">
             <KineticManualSyncCard
-              title="Sincronización Steam ➔ Notion"
-              description="Emparejamiento heurístico de horas, auto-culminación HLTB y preservación de cuota RAWG (0 llamadas si ya tiene portada)."
-              buttonText="Sincronizar Steam hacia Notion"
+              title="Sincronizar Web / Steam ➔ Notion"
+              description="Envía horas jugadas, partidas locales y estado activo hacia Notion (Source of Truth), preservando cuota RAWG."
+              buttonText="Enviar a Notion"
               badge={
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium border bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20">
-                  Steam ➔ Notion
+                  Web / Steam ➔ Notion
                 </span>
               }
               isPending={syncMutation.isPending}
@@ -158,9 +158,9 @@ export function TelemetryModal({ isOpen, onClose }: TelemetryModalProps) {
 
           <div className="space-y-1.5">
             <KineticManualSyncCard
-              title="Sincronización Notion ➔ App"
-              description="Reconciliación delta bidireccional desde Notion hacia SQLite local (videojuegos y películas) con emisión reactiva SSE."
-              buttonText="Sincronizar Notion ahora"
+              title="Sincronizar Notion ➔ Web"
+              description="Reconciliación completa desde Notion (Source of Truth) hacia SQLite local para juegos y películas."
+              buttonText="Traer de Notion"
               badge={
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium border bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
                   Notion ➔ SQLite

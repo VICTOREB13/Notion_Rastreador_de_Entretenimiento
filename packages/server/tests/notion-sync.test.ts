@@ -419,5 +419,57 @@ describe("NotionSyncService (Intelligent Delta Polling & Anti-Loop Guard)", () =
     // Limpieza
     await gameRepo.delete(savedGame!.id);
   });
+
+  it("should apply a 2-minute safety lookback on watermark and store page lastEditedTime as lastSyncAt", async () => {
+    const pageId = "notion-game-lookback-test";
+    const watermark = new Date("2026-12-01T10:05:30.000Z");
+    syncService.setLastGameSyncWatermark(watermark);
+
+    // Simular edición de Notion en el mismo minuto (truncado por Notion a :00.000Z)
+    mockNotion.modifiedPagesResponse = [
+      {
+        id: pageId,
+        lastEditedTime: "2026-12-01T10:05:00.000Z",
+        properties: {
+          Título: { title: [{ text: { content: "Hollow Knight Lookback" } }] },
+          "Horas Jugadas": { number: 22.0 },
+          Estado: { status: { name: "Jugando" } },
+        },
+      },
+    ];
+
+    const callsBefore = mockNotion.queryDatabaseCalls.length;
+    const stats = await syncService.syncGames(false);
+    const call = mockNotion.queryDatabaseCalls[callsBefore];
+
+    // El filtro enviado a Notion debe retroceder al menos 60s antes del watermark
+    expect(call?.filter?.after).toBeDefined();
+    expect((call.filter.after as Date).getTime()).toBeLessThanOrEqual(watermark.getTime() - 60_000);
+    expect(stats.gamesCreated).toBe(1);
+
+    const saved = await gameRepo.findByNotionPageId(pageId);
+    expect(saved?.lastSyncAt?.toISOString()).toBe("2026-12-01T10:05:00.000Z");
+
+    // Una nueva edición en el minuto siguiente debe actualizar el juego sin ser filtrada
+    mockNotion.modifiedPagesResponse = [
+      {
+        id: pageId,
+        lastEditedTime: "2026-12-01T10:06:00.000Z",
+        properties: {
+          Título: { title: [{ text: { content: "Hollow Knight Lookback" } }] },
+          "Horas Jugadas": { number: 24.5 },
+          Estado: { status: { name: "Jugado" } },
+        },
+      },
+    ];
+    const stats2 = await syncService.syncGames(false);
+    expect(stats2.gamesUpdated).toBe(1);
+
+    const updated = await gameRepo.findByNotionPageId(pageId);
+    expect(updated?.playtimeForever).toBe(24.5);
+    expect(updated?.status).toBe("Jugado");
+
+    await gameRepo.delete(updated!.id);
+  });
 });
 

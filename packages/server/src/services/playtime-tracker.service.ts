@@ -11,13 +11,29 @@ import {
   gameRepository,
   formatLocalDate,
 } from "@repo/database";
+import { steamToNotionSyncService } from "./steam-notion-sync.service";
+import { config } from "../config";
 
 export class PlaytimeTrackerService {
   constructor(
     private sessionRepo: ISessionRepository = sessionRepository,
     private dailyRepo: IDailyPlaytimeRepository = dailyPlaytimeRepository,
-    private gameRepo: IGameRepository = gameRepository
+    private gameRepo: IGameRepository = gameRepository,
+    private onGameSyncNeeded?: (gameId: string) => Promise<unknown>
   ) {}
+
+  private triggerNotionSync(gameId: string): void {
+    const syncFn =
+      this.onGameSyncNeeded ??
+      (config.notionToken && config.notionDatabaseIdGames
+        ? (id: string) => steamToNotionSyncService.syncGameToNotion(id)
+        : null);
+
+    if (!syncFn) return;
+    void Promise.resolve(syncFn(gameId)).catch((err) => {
+      console.warn("[PlaytimeTrackerService] Failed to push session playtime to Notion:", err);
+    });
+  }
 
   /**
    * Cierra una sesión de juego activa, calcula su duración real en minutos,
@@ -52,6 +68,11 @@ export class PlaytimeTrackerService {
     // Registrar en serie de tiempo diaria normalizada a la zona horaria local
     const dateStr = formatLocalDate(safeEndedAt);
     await this.dailyRepo.recordPlaytime(dateStr, session.gameId, durationMinutes);
+
+    // Empujar actualización de horas/estado hacia Notion SSoT de forma no bloqueante
+    if (game) {
+      this.triggerNotionSync(game.id);
+    }
 
     return closed;
   }

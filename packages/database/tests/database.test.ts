@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import {
   prisma,
   configurePragmas,
+  waitForDatabase,
   ensureDatabaseDirectory,
   cleanGameTitle,
   computeSimilarityRatio,
@@ -537,6 +538,84 @@ describe("SQLite Database & Prisma Repositories", () => {
         if (fs.existsSync(testTripleSlashDir)) {
           fs.rmdirSync(testTripleSlashDir);
         }
+      }
+    });
+  });
+
+  describe("waitForDatabase (Docker & Slow HDD Resilience)", () => {
+    it("should retry transient database errors and resolve once DB responds", async () => {
+      let attempts = 0;
+      let configureCalls = 0;
+      const fakeClient = {
+        $queryRawUnsafe: async () => {
+          attempts++;
+          if (attempts < 3) {
+            throw new Error("SQLITE_BUSY: database is locked");
+          }
+          return [{ "1": 1 }];
+        },
+      } as any;
+
+      await waitForDatabase({
+        client: fakeClient,
+        maxRetries: 4,
+        initialDelayMs: 5,
+        maxDelayMs: 10,
+        onRetry: () => {},
+        configure: async () => {
+          configureCalls++;
+        },
+      });
+
+      expect(attempts).toBe(3);
+      expect(configureCalls).toBe(1);
+    });
+
+    it("should throw original error when maxRetries is exhausted", async () => {
+      const fakeClient = {
+        $queryRawUnsafe: async () => {
+          throw new Error("SQLITE_CANTOPEN: disk unavailable");
+        },
+      } as any;
+
+      await expect(
+        waitForDatabase({
+          client: fakeClient,
+          maxRetries: 2,
+          initialDelayMs: 5,
+          maxDelayMs: 5,
+          onRetry: () => {},
+          configure: async () => {},
+        })
+      ).rejects.toThrow("SQLITE_CANTOPEN");
+    });
+
+    it("should NOT overwrite lastSyncAt on local updatePlaytime or updateStatus unless playtimeNotion is synced", async () => {
+      const initialSyncAt = new Date("2026-10-01T12:00:00.000Z");
+      const created = await gameRepository.upsert({
+        notionPageId: "test-sync-preserve-1",
+        title: "Sync Preserve Test",
+        cleanTitle: "sync preserve test",
+        playtimeForever: 2.0,
+        playtimeNotion: 2.0,
+        status: "Por Jugar",
+        lastSyncAt: initialSyncAt,
+      });
+
+      try {
+        const afterStatus = await gameRepository.updateStatus(created.id, "Jugando");
+        expect(afterStatus.status).toBe("Jugando");
+        expect(afterStatus.lastSyncAt?.toISOString()).toBe(initialSyncAt.toISOString());
+
+        const afterLocalPlaytime = await gameRepository.updatePlaytime(created.id, 3.5);
+        expect(afterLocalPlaytime.playtimeForever).toBe(3.5);
+        expect(afterLocalPlaytime.lastSyncAt?.toISOString()).toBe(initialSyncAt.toISOString());
+
+        const afterNotionPlaytime = await gameRepository.updatePlaytime(created.id, 3.5, 3.5);
+        expect(afterNotionPlaytime.playtimeNotion).toBe(3.5);
+        expect(afterNotionPlaytime.lastSyncAt?.getTime()).toBeGreaterThan(initialSyncAt.getTime());
+      } finally {
+        await gameRepository.delete(created.id);
       }
     });
   });

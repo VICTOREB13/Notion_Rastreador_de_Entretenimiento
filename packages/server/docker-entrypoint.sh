@@ -20,10 +20,33 @@ if [ -n "$DATABASE_URL" ]; then
   fi
 fi
 
-# 2. Sync database schema idempotently without Prisma migration history locks (P3005 immune)
-# Falls back to --accept-data-loss to guarantee non-interactive boot on schema adjustments
+# 2. Sync database schema idempotently with resilient retries (handles slow HDDs / delayed mounts / SQLITE_BUSY)
 echo "[entrypoint] Synchronizing SQLite database schema with prisma db push..."
-bun run db:push --skip-generate || bun run db:push --skip-generate --accept-data-loss
+MAX_ATTEMPTS=20
+ATTEMPT=1
+DELAY=2
+DB_READY=0
+
+while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+  if bun run db:push --skip-generate || bun run db:push --skip-generate --accept-data-loss; then
+    DB_READY=1
+    echo "[entrypoint] Database schema ready (attempt ${ATTEMPT}/${MAX_ATTEMPTS})."
+    break
+  fi
+  echo "[entrypoint] Database not ready yet (attempt ${ATTEMPT}/${MAX_ATTEMPTS}). Retrying in ${DELAY}s..."
+  sleep "$DELAY"
+  ATTEMPT=$((ATTEMPT + 1))
+  if [ "$DELAY" -lt 15 ]; then
+    DELAY=$((DELAY * 2))
+    if [ "$DELAY" -gt 15 ]; then
+      DELAY=15
+    fi
+  fi
+done
+
+if [ "$DB_READY" -ne 1 ]; then
+  echo "[entrypoint] Warning: prisma db push did not complete after ${MAX_ATTEMPTS} attempts. Handing over to resilient server retry loop..."
+fi
 
 # 3. Hand over process control to CMD, ensuring proper UNIX signal propagation (SIGTERM/SIGINT)
 echo "[entrypoint] Starting Daemon API service: $@"

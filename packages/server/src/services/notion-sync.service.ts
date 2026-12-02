@@ -101,6 +101,8 @@ export interface MovieSyncStats extends SyncStats {
   moviesCreated: number;
 }
 
+const WATERMARK_LOOKBACK_MS = 120_000;
+
 export class NotionSyncService {
   private lastGameSyncWatermark: Date | null = null;
   private lastMovieSyncWatermark: Date | null = null;
@@ -160,8 +162,11 @@ export class NotionSyncService {
     }
 
     const watermark = forceFullSync ? null : this.lastGameSyncWatermark;
-    const pages: NotionPageDelta[] = watermark
-      ? await this.client.fetchModifiedPages(this.gamesDbId, watermark)
+    const effectiveWatermark = watermark
+      ? new Date(Math.max(0, watermark.getTime() - WATERMARK_LOOKBACK_MS))
+      : null;
+    const pages: NotionPageDelta[] = effectiveWatermark
+      ? await this.client.fetchModifiedPages(this.gamesDbId, effectiveWatermark)
       : await this.client.fetchAllPages(this.gamesDbId);
 
     const now = new Date();
@@ -222,6 +227,9 @@ export class NotionSyncService {
         }
       }
 
+      const pageEditedAt = new Date(page.lastEditedTime);
+      const syncTimestamp = Number.isNaN(pageEditedAt.getTime()) ? now : pageEditedAt;
+
       await this.gameRepo.upsert({
         notionPageId: page.id,
         title,
@@ -244,7 +252,7 @@ export class NotionSyncService {
         userNotes: summary ?? (existing as any)?.userNotes ?? existing?.summary ?? undefined,
         personalSummary: summary ?? (existing as any)?.personalSummary ?? existing?.summary ?? undefined,
         summary: summary ?? existing?.summary ?? (existing as any)?.personalSummary ?? (existing as any)?.userNotes ?? undefined,
-        lastSyncAt: now,
+        lastSyncAt: syncTimestamp,
       });
 
       if (existing) updated++;
@@ -292,8 +300,11 @@ export class NotionSyncService {
     }
 
     const watermark = forceFullSync ? null : this.lastMovieSyncWatermark;
-    const pages: NotionPageDelta[] = watermark
-      ? await this.client.fetchModifiedPages(this.moviesDbId, watermark)
+    const effectiveWatermark = watermark
+      ? new Date(Math.max(0, watermark.getTime() - WATERMARK_LOOKBACK_MS))
+      : null;
+    const pages: NotionPageDelta[] = effectiveWatermark
+      ? await this.client.fetchModifiedPages(this.moviesDbId, effectiveWatermark)
       : await this.client.fetchAllPages(this.moviesDbId);
 
     const now = new Date();
@@ -359,6 +370,9 @@ export class NotionSyncService {
         }
       }
 
+      const pageEditedAt = new Date(page.lastEditedTime);
+      const syncTimestamp = Number.isNaN(pageEditedAt.getTime()) ? now : pageEditedAt;
+
       await this.movieRepo.upsert({
         notionPageId: page.id,
         title,
@@ -373,7 +387,7 @@ export class NotionSyncService {
         completionDate: completionDate ?? existing?.completionDate ?? undefined,
         rating: rating ?? existing?.rating ?? undefined,
         summary: summary ?? existing?.summary ?? undefined,
-        lastSyncAt: now,
+        lastSyncAt: syncTimestamp,
       });
 
       if (existing) updated++;

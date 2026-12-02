@@ -9,6 +9,7 @@ import {
   cleanGameTitle,
 } from "@repo/database";
 import { PlaytimeTrackerService, playtimeTrackerService } from "./playtime-tracker.service";
+import { steamToNotionSyncService } from "./steam-notion-sync.service";
 import { SteamClient, steamClient } from "../clients/steam.client";
 import { broadcastEvent } from "../controllers/events.controller";
 import { config } from "../config";
@@ -43,8 +44,22 @@ export class SteamLiveService {
     private gameRepo: IGameRepository = gameRepository,
     private playtimeTracker: PlaytimeTrackerService = playtimeTrackerService,
     private steamUserId: string = config.steamUserId,
-    private gracePeriodMs: number = config.steamGracePeriodMs
+    private gracePeriodMs: number = config.steamGracePeriodMs,
+    private onGameSyncNeeded?: (gameId: string) => Promise<unknown>
   ) {}
+
+  private triggerNotionSync(gameId: string): void {
+    const syncFn =
+      this.onGameSyncNeeded ??
+      (config.notionToken && config.notionDatabaseIdGames
+        ? (id: string) => steamToNotionSyncService.syncGameToNotion(id)
+        : null);
+
+    if (!syncFn) return;
+    void Promise.resolve(syncFn(gameId)).catch((err) => {
+      console.warn("[SteamLiveService] Failed to sync live game state to Notion:", err);
+    });
+  }
 
   /**
    * Configura o actualiza el tiempo de gracia (útil para pruebas unitarias).
@@ -120,6 +135,7 @@ export class SteamLiveService {
         game = await this.gameRepo.findByCleanTitle(cleanGameTitle(summary.gameExtraInfo));
       }
 
+      let shouldSyncToNotion = false;
       if (!game) {
         // Intentar obtener detalles desde Steam Store API
         const details = await this.steam.getAppDetails(summary.gameId);
@@ -135,11 +151,16 @@ export class SteamLiveService {
           coverUrl: details?.headerImage || null,
           genres: JSON.stringify(details?.genres || []),
         });
+        shouldSyncToNotion = true;
       } else if (game.status === "Por Jugar") {
         await this.gameRepo.updateStatus(game.id, "Jugando");
+        shouldSyncToNotion = true;
       }
 
       await this.sessionRepo.startSession(game.id, summary.gameId, new Date());
+      if (shouldSyncToNotion) {
+        this.triggerNotionSync(game.id);
+      }
       const status = await this.getStatus();
       broadcastEvent("live_status_updated", status);
       broadcastEvent("catalog_updated", { source: "steam_live", action: "session_started", gameId: game.id });

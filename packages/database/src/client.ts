@@ -52,15 +52,79 @@ if (process.env.NODE_ENV !== "production") {
 /**
  * Aplica pragmas de SQLite para concurrencia, resiliencia y modo WAL.
  * - WAL (Write-Ahead Logging): Permite lecturas y escrituras simultáneas sin bloqueos.
- * - busy_timeout: Espera hasta 5000ms antes de retornar SQLITE_BUSY ante contención.
+ * - busy_timeout: Espera hasta 15000ms antes de retornar SQLITE_BUSY ante contención o HDD lento.
  * - synchronous = NORMAL: Reduce operaciones fsync sin comprometer integridad en WAL.
  * - foreign_keys = ON: Activa verificación estricta de claves foráneas a nivel motor.
  */
 export async function configurePragmas(client: PrismaClient = prisma): Promise<void> {
   await client.$queryRawUnsafe("PRAGMA journal_mode = WAL;");
-  await client.$queryRawUnsafe("PRAGMA busy_timeout = 5000;");
+  await client.$queryRawUnsafe("PRAGMA busy_timeout = 15000;");
   await client.$queryRawUnsafe("PRAGMA synchronous = NORMAL;");
   await client.$queryRawUnsafe("PRAGMA foreign_keys = ON;");
+}
+
+export interface WaitForDatabaseOptions {
+  client?: PrismaClient;
+  maxRetries?: number;
+  initialDelayMs?: number;
+  maxDelayMs?: number;
+  shouldContinue?: () => boolean;
+  onRetry?: (attempt: number, error: unknown, nextDelayMs: number) => void;
+  configure?: (client: PrismaClient) => Promise<void>;
+}
+
+/**
+ * Espera de forma resiliente a que la base de datos SQLite esté montada, desbloqueada
+ * y respondiendo antes de fallar (ideal para discos HDD lentos o arranque diferido en Docker).
+ */
+export async function waitForDatabase(options: WaitForDatabaseOptions = {}): Promise<void> {
+  const {
+    client = prisma,
+    maxRetries = 40,
+    initialDelayMs = 2000,
+    maxDelayMs = 15000,
+    shouldContinue = () => true,
+    onRetry,
+    configure = configurePragmas,
+  } = options;
+
+  let attempt = 0;
+  let lastError: unknown;
+
+  while (attempt <= maxRetries) {
+    if (!shouldContinue()) {
+      throw new Error("Database wait aborted");
+    }
+
+    try {
+      ensureDatabaseDirectory(process.env.DATABASE_URL);
+      await client.$queryRawUnsafe("SELECT 1;");
+      await configure(client);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt >= maxRetries) {
+        break;
+      }
+
+      const delayMs = Math.min(maxDelayMs, initialDelayMs * Math.pow(2, attempt));
+      if (onRetry) {
+        onRetry(attempt + 1, error, delayMs);
+      } else {
+        console.warn(
+          `[Database] Database not ready (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${delayMs}ms...`,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      attempt++;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(`Database unavailable after ${maxRetries + 1} attempts: ${String(lastError)}`);
 }
 
 export { PrismaClient };

@@ -291,4 +291,50 @@ describe("SteamLiveService & PlaytimeTrackerService (Debounce Grace Period)", ()
     expect(body.data.debounceStatus).toBeDefined();
     expect(typeof body.data.debounceStatus.inGracePeriod).toBe("boolean");
   });
+
+  it("should invoke onGameSyncNeeded when live session starts and when session closes", async () => {
+    const syncedGameIds: string[] = [];
+    const customTracker = new PlaytimeTrackerService(
+      sessionRepo,
+      dailyRepo,
+      gameRepo,
+      async (gameId) => {
+        syncedGameIds.push(`close:${gameId}`);
+      }
+    );
+    const customLive = new SteamLiveService(
+      mockSteam,
+      sessionRepo,
+      gameRepo,
+      customTracker,
+      "76561198000000000",
+      180000,
+      async (gameId) => {
+        syncedGameIds.push(`start:${gameId}`);
+      }
+    );
+
+    await gameRepo.updateStatus(testGameId, "Por Jugar");
+
+    mockSteam.mockSummary = {
+      steamId: "76561198000000000",
+      personaName: "PlayerOne",
+      isPlaying: true,
+      gameId: 1030300,
+      gameExtraInfo: "Hollow Knight: Silksong",
+    };
+
+    await customLive.check();
+    expect(syncedGameIds).toContain(`start:${testGameId}`);
+
+    mockSteam.mockSummary = {
+      steamId: "76561198000000000",
+      personaName: "PlayerOne",
+      isPlaying: false,
+    };
+    customLive.setCandidateDisconnectAt(new Date(Date.now() - 240000));
+    await customLive.check();
+
+    expect(syncedGameIds).toContain(`close:${testGameId}`);
+  });
 });

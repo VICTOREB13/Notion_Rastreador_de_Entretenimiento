@@ -2,31 +2,31 @@
 tipo: api_spec
 proyecto: Notion_Rastreador_de_Entretenimiento
 estado: activo
-tags: [proyecto, api, backend, contratos, sqlite, hono-rpc, living-doc]
+tags: [proyecto, api_spec, entretenimiento, sdd, vsa, hono, sqlite]
 ---
 
 # 📡 Especificación de API y Modelos de Datos
 
-> **Artefacto Vivo (Perpetuo / Zero-Touch):** Define el contrato vigente de datos y endpoints del sistema. No lleva versión volátil en el frontmatter. Únicamente se actualiza de forma incremental cuando se añade o modifica un endpoint o modelo de base de datos.
-> **Sinergia con Vertical Slice (VSA):** Este archivo actúa como el índice maestro de contratos y esquemas consumidos por el daemon backend Hono, la base de datos local SQLite y el frontend Next.js 16.
+> **Artefacto Vivo (Perpetuo / Zero-Touch):** Define el contrato vigente de datos y endpoints del sistema bajo `vsa-contracts`. No lleva versión volátil en el frontmatter. Únicamente se actualiza de forma incremental cuando se añade o modifica un endpoint o modelo de base de datos.
 > **Complemento Arquitectónico:** Consulta las interfaces TypeScript, puertos/adaptadores y data seams en [[PRJ_Notion_Rastreador_de_Entretenimiento_abstractions|Abstracciones y Data Seams]].
 
 ---
 
 ## 🗄️ Modelos de Base de Datos Local: SQLite Embebido (`entertainment.db`)
 
-El sistema utiliza un monolito modular con persistencia embebida en **SQLite 3** (`file:./data/entertainment.db`) administrado por **Prisma ORM**. Elimina dependencias de servicios externos pesados (cero PostgreSQL) garantizando latencias <1ms, transacciones ACID y portabilidad local-first.
+El sistema utiliza un monolito modular con persistencia embebida en **SQLite 3** (`file:./data/entertainment.db`) administrado por **Prisma ORM**. Elimina dependencias de servicios externos pesados garantizando latencias `< 1ms`, transacciones ACID y portabilidad local-first.
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 ESQUEMA RELACIONAL SQLITE                              │
-├────────────────────────────┬─────────────────────────────┬─────────────────────────────┤
-│ • games                    │ • movies                    │ • ai_settings               │
-│   (Títulos, Steam, Notion) │   (Películas, TMDB, Wiki)   │   (Selector multi-proveedor)│
-├────────────────────────────┼─────────────────────────────┼─────────────────────────────┤
-│ • game_sessions            │ • daily_playtime            │ • ai_enrichments            │
-│   (Sesiones en vivo/hist.) │   (Series agregadas día)    │   (Vibes, Pitch, Tropos)    │
-└────────────────────────────┴─────────────────────────────┴─────────────────────────────┘
+```
++---------------------- [ TABLE: SQLITE SCHEMA ] ----------------------+
+| Tabla            | Dominio                    | Uso Principal        |
+|------------------|----------------------------|----------------------|
+| games            | Catalogo videojuegos       | Steam + Notion       |
+| movies           | Catalogo cine & series     | TMDB + Wiki + Notion |
+| game_sessions    | Sesiones en vivo/hist.     | Live tracker Steam   |
+| daily_playtime   | Series agregadas dia       | Analiticas y rachas  |
+| ai_settings      | Configuracion IA           | Proveedor y modelo   |
+| ai_enrichments   | Fichas semanticas IA       | Vibes, Pitch, Tropos |
++----------------------------------------------------------------------+
 ```
 
 ### 1. Modelo: `Game`
@@ -208,12 +208,13 @@ El sistema utiliza un monolito modular con persistencia embebida en **SQLite 3**
 ### 0. Healthcheck del Sistema: `/healthz`
 
 #### `GET /healthz`
-- **Descripción:** Healthcheck del daemon y servidor Hono para Docker y monitoreo de infraestructura.
+- **Descripción:** Healthcheck del daemon y servidor Hono para Docker y monitoreo de infraestructura. Verifica disponibilidad real de SQLite (`SELECT 1`), devolviendo `200 OK` cuando la base está operativa o `503 Service Unavailable` (`status: "waiting_for_db"`) mientras reintenta en discos lentos.
 - **Autenticación:** Pública.
 - **Respuesta 200 OK:**
 ```json
 {
   "status": "ok",
+  "dbReady": true,
   "timestamp": "2026-10-27T19:00:00.000Z",
   "uptime": 120.5
 }
@@ -674,7 +675,7 @@ El sistema utiliza un monolito modular con persistencia embebida en **SQLite 3**
   - `ping`: Keep-alive periódico.
 
 #### `POST /api/sync/trigger`
-- **Descripción:** Disparo manual de sincronización completa desde Steam hacia Notion (SSoT) y enriquecimiento de películas.
+- **Descripción:** Disparo manual de sincronización desde Steam y sesiones locales SQLite hacia Notion (SSoT) — incluyendo horas jugadas acumuladas, promoción `"Por Jugar" -> "Jugando"` y páginas `steam-auto-*` — más enriquecimiento de películas.
 - **Respuesta 200 OK:**
 ```json
 {
@@ -700,7 +701,7 @@ El sistema utiliza un monolito modular con persistencia embebida en **SQLite 3**
 ```
 
 #### `POST /api/sync/notion`
-- **Descripción:** Disparo manual de reconciliación bidireccional desde Notion hacia SQLite local (juegos y películas) y emisión del evento SSE `catalog_updated`.
+- **Descripción:** Disparo manual de reconciliación desde Notion (Source of Truth) hacia SQLite local (juegos y películas) y emisión del evento SSE `catalog_updated`. Ejecuta reconciliación completa (`forceFullSync: true`) por defecto salvo que se indique `{ "forceFullSync": false }`.
 - **Respuesta 200 OK:**
 ```json
 {

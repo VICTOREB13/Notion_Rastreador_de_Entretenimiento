@@ -1,6 +1,6 @@
 {
   "name": "notion-rastreador-entretenimiento",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -8,7 +8,6 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun --filter \"@repo/*\" typecheck",
     "db:generate": "bun --filter @repo/database db:generate",
     "db:migrate": "bun --filter @repo/database db:migrate",
@@ -24,25 +23,33 @@
     "docker:build": "docker compose build",
     "docker:logs": "docker compose logs -f",
     "docker:pull": "docker compose pull",
-    "test:all": "bun test ./.agents/scripts ./.agents/plugins/antigravity-harness-core/tests ./scripts",
-    "test:harness": "bun test ./.agents/scripts ./.agents/plugins/antigravity-harness-core/tests ./scripts",
-    "test:plugin": "bun test ./.agents/plugins/antigravity-harness-core/tests",
+    "test": "bun test --config=.agents/bunfig.toml ./.agents && bun test --config=.agents/bunfig.toml ./packages && bun test --config=.agents/bunfig.toml ./apps",
+    "test:harness": "bun test --config=.agents/bunfig.toml ./.agents",
+    "test:plugin": "bun test --config=.agents/bunfig.toml ./.agents/plugins/antigravity-harness-core/tests",
+    "test:audit": "bun .agents/skills/test-craft/scripts/audit_test_suite.ts",
     "plugin:validate": "agy plugin validate .agents/plugins/antigravity-harness-core --strict",
     "test:artifacts": "bun .agents/scripts/validate_existing_artifacts.ts",
     "pack:task": "bun .agents/scripts/pack_task.ts",
     "lint:contracts": "bun .agents/scripts/lint_contracts.ts",
+    "score:skills": "bun .agents/scripts/score_skills.ts",
     "breaker:status": "bun .agents/scripts/circuit_breaker.ts --status",
     "breaker:reset": "bun .agents/scripts/circuit_breaker.ts --reset",
     "distill": "bun .agents/scripts/distill_session.ts",
     "worktree:add": "bun .agents/scripts/worktree.ts add",
     "worktree:remove": "bun .agents/scripts/worktree.ts remove",
     "worktree:list": "bun .agents/scripts/worktree.ts list",
-    "validate": "bun run test:artifacts && bun run lint:contracts"
+    "check": "bun check --no-script -p .agents/tsconfig.json",
+    "validate": "bun run test:artifacts && bun run lint:contracts",
+    "check:all": "bun run check && bun run validate && bun run test && bun run score:skills"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "@types/node": "^22.13.0",
     "confbox": "^0.3.1",
     "typescript": "^5.8.0"
+  },
+    "dependencies": {
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   }
 }

@@ -10,17 +10,17 @@ export interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ className }: ThemeToggleProps) {
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const handleToggle = () => {
+  const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const next: Theme =
       theme === "dark" ? "light" : theme === "light" ? "system" : "dark";
-    setTheme(next);
+    setTheme(next, e);
   };
 
   const getLabel = () => {

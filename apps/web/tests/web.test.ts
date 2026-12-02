@@ -1037,6 +1037,196 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     const totalPruned = prunedLoCScripts + prunedLoCDock + prunedLoCStaticTests;
     expect(totalPruned).toBeGreaterThanOrEqual(2000);
   });
+
+  test("v2.7.0 (P0): Viewport export, color-scheme sync, View Transitions CSS, W3C scrollbars & GPU body::before", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const layoutPath = path.resolve(__dirname, "../src/app/layout.tsx");
+    const layoutContent = fs.readFileSync(layoutPath, "utf-8");
+    expect(layoutContent).toContain("Viewport");
+    expect(layoutContent).toContain("export const viewport: Viewport");
+    expect(layoutContent).toContain("light dark");
+
+    const cssPath = path.resolve(__dirname, "../src/app/globals.css");
+    const cssContent = fs.readFileSync(cssPath, "utf-8");
+    expect(cssContent).toContain("color-scheme: light dark");
+    expect(cssContent).toContain("@keyframes vt-expand");
+    expect(cssContent).toContain("::view-transition-old(root)");
+    expect(cssContent).toContain(".vt-active::view-transition-new(root)");
+    expect(cssContent).toContain("scrollbar-color:");
+    expect(cssContent).toContain("scrollbar-width: thin");
+    expect(cssContent).toContain("@supports not (scrollbar-color: auto)");
+    expect(cssContent).toContain("body::before");
+    expect(cssContent).not.toContain("background-attachment: fixed");
+    expect(cssContent).not.toContain("overflow-x: hidden");
+
+    const themePath = path.resolve(__dirname, "../src/lib/theme.tsx");
+    const themeContent = fs.readFileSync(themePath, "utf-8");
+    expect(themeContent).toContain("root.style.colorScheme = active");
+    expect(themeContent).toContain("transition.finished");
+  });
+
+  test("v2.7.0 (P1): Native <dialog> Top Layer in DialogModal and consolidated ItemDetailModal (<300 LoC)", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const dialogPath = path.resolve(__dirname, "../src/components/ui/DialogModal.tsx");
+    const dialogContent = fs.readFileSync(dialogPath, "utf-8");
+    const dialogLines = dialogContent.split("\n").length;
+    expect(dialogLines).toBeLessThan(300);
+    expect(dialogContent).toContain("<dialog");
+    expect(dialogContent).toContain("showModal()");
+    expect(dialogContent).toContain("useId()");
+    expect(dialogContent).toContain("aria-labelledby");
+    expect(dialogContent).toContain("closedby");
+    expect(dialogContent).not.toContain("modalStack");
+    expect(dialogContent).not.toContain("document.body.style.overflow");
+
+    const detailPath = path.resolve(__dirname, "../src/components/detail/ItemDetailModal.tsx");
+    const detailContent = fs.readFileSync(detailPath, "utf-8");
+    const detailLines = detailContent.split("\n").length;
+    expect(detailLines).toBeLessThan(300);
+    expect(detailContent).toContain("DialogModal");
+    expect(detailContent).not.toContain("useModalLock");
+    expect(detailContent).toContain('decoding="async"');
+
+    const cssPath = path.resolve(__dirname, "../src/app/globals.css");
+    const cssContent = fs.readFileSync(cssPath, "utf-8");
+    expect(cssContent).toContain("dialog:modal");
+    expect(cssContent).toContain("overscroll-behavior: contain");
+    expect(cssContent).toContain("dialog::backdrop");
+  });
+
+  test("v2.7.0 (P1): CustomSelect uses popover='auto', CSS Anchor Positioning & keyboard navigation", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const selectPath = path.resolve(__dirname, "../src/components/ui/CustomSelect.tsx");
+    const selectContent = fs.readFileSync(selectPath, "utf-8");
+    expect(selectContent.split("\n").length).toBeLessThan(300);
+    expect(selectContent).toContain('popover="auto"');
+    expect(selectContent).toContain("aria-activedescendant");
+    expect(selectContent).toContain("ArrowDown");
+    expect(selectContent).toContain("ArrowUp");
+    expect(selectContent).toContain("useId()");
+    expect(selectContent).toContain("computeFallbackPopoverStyle");
+    expect(selectContent).toContain("setActiveIndex(getNextEnabledOptionIndex(nextFiltered");
+
+    const { getNextEnabledOptionIndex, computeFallbackPopoverStyle } = await import("../src/components/ui/CustomSelect");
+    const opts = [
+      { value: "a", label: "A", disabled: false },
+      { value: "b", label: "B", disabled: true },
+      { value: "c", label: "C", disabled: false },
+    ];
+    expect(getNextEnabledOptionIndex(opts, -1, 1)).toBe(0);
+    expect(getNextEnabledOptionIndex(opts, 0, 1)).toBe(2);
+    expect(getNextEnabledOptionIndex(opts, 2, 1)).toBe(0);
+    expect(getNextEnabledOptionIndex(opts, 0, -1)).toBe(2);
+    expect(getNextEnabledOptionIndex([{ value: "x", label: "X", disabled: true }], -1, 1)).toBe(-1);
+    expect(getNextEnabledOptionIndex([], 0, 1)).toBe(-1);
+
+    const flipped = computeFallbackPopoverStyle(
+      { top: 700, bottom: 740, left: 1180, right: 1270, width: 200 },
+      "left",
+      1280,
+      800
+    );
+    expect(flipped.top).toBeUndefined();
+    expect(flipped.bottom).toBe("106px");
+    expect(flipped.left).toBe("1032px");
+
+    const cssPath = path.resolve(__dirname, "../src/app/globals.css");
+    const cssContent = fs.readFileSync(cssPath, "utf-8");
+    expect(cssContent).toContain("@layer components");
+    expect(cssContent).toContain("dialog.modal-dialog[open]");
+    expect(cssContent).toContain("@supports (position-area: block-end)");
+    expect(cssContent).toContain("position-area: block-end span-inline-end");
+    expect(cssContent).toContain("position-try-fallbacks: flip-block, flip-inline");
+  });
+
+  test("v2.7.0 (P1): SpringSegmentedControl roving tabindex, ArrowLeft/ArrowRight & Anchor fallback", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const segPath = path.resolve(__dirname, "../src/components/ui/SpringSegmentedControl.tsx");
+    const segContent = fs.readFileSync(segPath, "utf-8");
+    expect(segContent.split("\n").length).toBeLessThan(300);
+    expect(segContent).toContain("tabIndex");
+    expect(segContent).toContain("ArrowLeft");
+    expect(segContent).toContain("ArrowRight");
+
+    const { getNextSegmentedIndex } = await import("../src/components/ui/SpringSegmentedControl");
+    expect(getNextSegmentedIndex(0, 3, "ArrowRight")).toBe(1);
+    expect(getNextSegmentedIndex(2, 3, "ArrowRight")).toBe(0);
+    expect(getNextSegmentedIndex(0, 3, "ArrowLeft")).toBe(2);
+    expect(getNextSegmentedIndex(1, 3, "Home")).toBe(0);
+    expect(getNextSegmentedIndex(0, 3, "End")).toBe(2);
+    expect(getNextSegmentedIndex(0, 3, "ArrowRight", true)).toBe(2);
+    expect(getNextSegmentedIndex(0, 0, "ArrowRight")).toBe(-1);
+  });
+
+  test("v2.7.0 (P1/P2): Semantic <article> cards with .card-action::after, <search>, IntersectionObserver & toSorted()", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const spotlightPath = path.resolve(__dirname, "../src/components/brand/SpotlightCard.tsx");
+    const spotlightContent = fs.readFileSync(spotlightPath, "utf-8");
+    expect(spotlightContent).toContain('as: Component = "article"');
+
+    const heroPath = path.resolve(__dirname, "../src/components/catalog/AiRecommendationHero.tsx");
+    const heroContent = fs.readFileSync(heroPath, "utf-8");
+    expect(heroContent).toContain('as="div"');
+
+    const gameCardPath = path.resolve(__dirname, "../src/components/catalog/GameCard.tsx");
+    const gameCardContent = fs.readFileSync(gameCardPath, "utf-8");
+    expect(gameCardContent).toContain("card-action");
+    expect(gameCardContent).toContain("<button");
+    expect(gameCardContent).toContain('decoding="async"');
+
+    const movieCardPath = path.resolve(__dirname, "../src/components/catalog/MovieCard.tsx");
+    const movieCardContent = fs.readFileSync(movieCardPath, "utf-8");
+    expect(movieCardContent).toContain("card-action");
+    expect(movieCardContent).toContain("<button");
+    expect(movieCardContent).toContain('decoding="async"');
+
+    const cssPath = path.resolve(__dirname, "../src/app/globals.css");
+    const cssContent = fs.readFileSync(cssPath, "utf-8");
+    expect(cssContent).toContain(":has(.card-action)");
+    expect(cssContent).toContain(".card-action::after");
+
+    const catalogHeaderPath = path.resolve(__dirname, "../src/components/catalog/CatalogHeader.tsx");
+    const catalogHeaderContent = fs.readFileSync(catalogHeaderPath, "utf-8");
+    expect(catalogHeaderContent.split("\n").length).toBeLessThan(300);
+    expect(catalogHeaderContent).toContain('<search role="search"');
+    expect(catalogHeaderContent).toContain('type="search"');
+    expect(catalogHeaderContent).toContain('inputMode="search"');
+    expect(catalogHeaderContent).toContain('enterKeyHint="search"');
+
+    const scrollPath = path.resolve(__dirname, "../src/components/layout/ScrollToTop.tsx");
+    const scrollContent = fs.readFileSync(scrollPath, "utf-8");
+    expect(scrollContent).toContain("IntersectionObserver");
+    expect(scrollContent).toContain("document.activeElement === buttonRef.current");
+    expect(scrollContent).not.toContain('window.addEventListener("scroll"');
+
+    const themePath = path.resolve(__dirname, "../src/lib/theme.tsx");
+    const themeContent = fs.readFileSync(themePath, "utf-8");
+    expect(themeContent).toContain("e.newValue === null");
+
+    const pagePath = path.resolve(__dirname, "../src/app/page.tsx");
+    const pageContent = fs.readFileSync(pagePath, "utf-8");
+    expect(pageContent).toContain(".toSorted(");
+    expect(pageContent).not.toContain("[...games].sort(");
+    expect(pageContent).not.toContain("[...movies].sort(");
+    expect(pageContent).toContain("Sync Notion");
+    expect(pageContent).toContain("useTriggerSyncMutation");
+    expect(pageContent).toContain("useSyncNotionMutation");
+
+    const telemetryPath = path.resolve(__dirname, "../src/components/settings/TelemetryModal.tsx");
+    const telemetryContent = fs.readFileSync(telemetryPath, "utf-8");
+    expect(telemetryContent).toContain("Enviar a Notion");
+    expect(telemetryContent).toContain("Traer de Notion");
+  });
 });
 
 

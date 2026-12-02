@@ -36,6 +36,8 @@ export interface SteamSyncResult {
 }
 
 export class SteamToNotionSyncService {
+  private syncInProgress: Promise<SteamSyncResult> | null = null;
+
   constructor(
     private steam: ISteamClient = steamClient,
     private notion: INotionSyncClient = notionClient,
@@ -54,17 +56,117 @@ export class SteamToNotionSyncService {
     }
   }
 
+  private resolveStatusFromPayload(payloadProps: Record<string, any>, fallback: string): string {
+    return (
+      payloadProps["Estado"]?.status?.name ||
+      payloadProps["Estado"]?.select?.name ||
+      fallback ||
+      "Por Jugar"
+    );
+  }
+
+  private async patchNotionPage(
+    pageId: string,
+    payload: { properties: Record<string, any>; cover?: any; icon?: any }
+  ): Promise<void> {
+    if (this.notion.updatePage) {
+      await this.notion.updatePage(pageId, payload);
+    } else {
+      await this.notion.updatePageProperties(pageId, payload.properties);
+    }
+  }
+
   /**
-   * Ejecuta la sincronización completa y determinista desde Steam hacia Notion (SSoT).
-   * Respeta fielmente todas las validaciones de games.py:
-   * - Filtro mínimo de 30 minutos (0.5h).
-   * - Triple estrategia de matching (Steam ID, nombre limpio, fuzzy ratio >= 0.90).
-   * - Preservación absoluta de cuota RAWG: NUNCA consulta si la página ya tiene portada y géneros.
-   * - Preservación de estados: solo actualiza horas a menos que aplique la auto-culminación HLTB.
-   * - Auto-culminación HLTB: horas >= HLTB Principal pasa a "Jugado" con fecha de culminación.
-   * - Emisión reactiva de evento SSE catalog_updated.
+   * Sincroniza de forma inmediata un juego específico de SQLite hacia su página de Notion.
+   * Ideal cuando inicia o termina una sesión en vivo de Steam.
+   */
+  async syncGameToNotion(gameId: string): Promise<boolean> {
+    if (!this.gamesDbId) return false;
+    const localGame = await this.gameRepo.findById(gameId);
+    if (!localGame) return false;
+
+    if (localGame.notionPageId.startsWith("steam-auto-") || !this.notion.getPage) {
+      const res = await this.syncSteamToNotion();
+      return res.updatedNotion > 0 || res.createdNotion > 0;
+    }
+
+    const matchedPage = await this.notion.getPage(localGame.notionPageId);
+    if (!matchedPage || matchedPage.archived) {
+      const res = await this.syncSteamToNotion();
+      return res.updatedNotion > 0 || res.createdNotion > 0;
+    }
+
+    const syntheticSteamGame: SteamOwnedGame = {
+      appId: localGame.steamAppId || 0,
+      name: localGame.title,
+      playtimeMinutes: Math.round((localGame.playtimeForever || 0) * 60),
+    };
+
+    const updatePayload = await buildNotionUpdatePayload({
+      matchedPage,
+      game: syntheticSteamGame,
+      hours: localGame.playtimeForever || 0,
+      localStatus: localGame.status,
+      fetchHltb: (name) => this.hltb.searchDuration(name),
+      fetchRawg: (name) => this.rawg.searchGame(name),
+      fetchWikiUrl: (name) =>
+        this.wiki.searchGameWikiUrl
+          ? this.wiki.searchGameWikiUrl(name)
+          : this.wiki.searchArticleUrl(name),
+    });
+
+    if (!updatePayload.needsUpdate) {
+      return false;
+    }
+
+    await this.patchNotionPage(matchedPage.id, {
+      properties: updatePayload.payloadProps,
+      cover: updatePayload.coverPayload,
+      icon: updatePayload.iconPayload,
+    });
+
+    const resolvedTitle =
+      extractNotionTitle(matchedPage.properties as Record<string, any>) || localGame.title;
+    await this.gameRepo.upsert({
+      notionPageId: matchedPage.id,
+      title: resolvedTitle,
+      cleanTitle: cleanGameTitle(resolvedTitle),
+      steamAppId: localGame.steamAppId ?? undefined,
+      playtimeForever: Math.max(localGame.playtimeForever, updatePayload.roundedNewHours),
+      playtimeNotion: updatePayload.roundedNewHours,
+      hltbMain: updatePayload.hltbPrincipal ?? localGame.hltbMain ?? undefined,
+      status: this.resolveStatusFromPayload(
+        updatePayload.payloadProps,
+        localGame.status || updatePayload.estadoActual
+      ),
+      platform: localGame.platform || "PC",
+      lastSyncAt: new Date(),
+    });
+
+    broadcastEvent("catalog_updated", {
+      type: "games",
+      updated: 1,
+      created: 0,
+      timestamp: new Date().toISOString(),
+    });
+
+    return true;
+  }
+
+  /**
+   * Ejecuta la sincronización completa y determinista desde Steam y cambios locales hacia Notion (SSoT).
    */
   async syncSteamToNotion(): Promise<SteamSyncResult> {
+    if (this.syncInProgress) {
+      return this.syncInProgress;
+    }
+    this.syncInProgress = this.executeFullSync().finally(() => {
+      this.syncInProgress = null;
+    });
+    return this.syncInProgress;
+  }
+
+  private async executeFullSync(): Promise<SteamSyncResult> {
     const startMs = Date.now();
     let scannedSteam = 0;
     let updatedNotion = 0;
@@ -120,59 +222,48 @@ export class SteamToNotionSyncService {
     scannedSteam = steamGames.length;
     console.log(`[SteamToNotionSync] Obtenidos ${steamGames.length} juegos desde Steam`);
 
-    // 3. Procesar cada juego de Steam
-    for (const g of steamGames) {
-      const hours = g.playtimeMinutes / 60;
-
-      // FILTRO ESTRICTO: Ignorar juegos con menos de 30 minutos (0.5 horas)
-      if (hours < 0.5) {
-        skippedLowPlaytime++;
-        continue;
+    const processedLocalIds = new Set<string>();
+    const matchNotionPage = (
+      appId: number,
+      cleanTitle: string,
+      localPageId?: string | null
+    ): NotionPageDelta | null => {
+      if (appId > 0 && notionBySteamId.has(appId)) {
+        return notionBySteamId.get(appId)!;
       }
-
-      const steamCleanTitle = cleanGameTitle(g.name);
-
-      // TRIPLE ESTRATEGIA DE MATCHING (Notion)
-      let matchedPage: NotionPageDelta | null = null;
-
-      // Intento 1: Búsqueda exacta por Steam ID
-      if (notionBySteamId.has(g.appId)) {
-        matchedPage = notionBySteamId.get(g.appId)!;
+      if (notionByCleanTitle.has(cleanTitle)) {
+        return notionByCleanTitle.get(cleanTitle)!;
       }
-      // Intento 2: Búsqueda exacta por título normalizado/limpio
-      else if (notionByCleanTitle.has(steamCleanTitle)) {
-        matchedPage = notionByCleanTitle.get(steamCleanTitle)!;
-      }
-      // Intento 3: Búsqueda por similitud difusa (fuzzy ratio >= 0.90)
-      else {
-        let bestRatio = 0.9;
-        for (const record of allNotionRecords) {
-          const ratio = computeSimilarityRatio(steamCleanTitle, record.cleanTitle);
-          if (ratio >= bestRatio) {
-            bestRatio = ratio;
-            matchedPage = record.page;
-          }
+      let bestRatio = 0.9;
+      let matched: NotionPageDelta | null = null;
+      for (const record of allNotionRecords) {
+        const ratio = computeSimilarityRatio(cleanTitle, record.cleanTitle);
+        if (ratio >= bestRatio) {
+          bestRatio = ratio;
+          matched = record.page;
         }
       }
-
-      // Verificación en SQLite local (anti-split-brain):
-      // Buscar tanto por steamAppId como por cleanTitle en la base de datos local
-      let localGame = await this.gameRepo.findBySteamAppId(g.appId);
-      if (!localGame) {
-        localGame = await this.gameRepo.findByCleanTitle(steamCleanTitle);
+      if (!matched && localPageId && notionById.has(localPageId)) {
+        return notionById.get(localPageId)!;
       }
+      return matched;
+    };
 
-      // Si no se encontró en Notion por las 3 estrategias previas, pero existe en SQLite local con notionPageId
-      if (!matchedPage && localGame?.notionPageId && notionById.has(localGame.notionPageId)) {
-        matchedPage = notionById.get(localGame.notionPageId)!;
-      }
+    const upsertAndPushEntry = async (
+      g: SteamOwnedGame,
+      hours: number,
+      localGame: Awaited<ReturnType<IGameRepository["findById"]>>
+    ) => {
+      if (localGame) processedLocalIds.add(localGame.id);
+      const steamCleanTitle = cleanGameTitle(g.name);
+      const matchedPage = matchNotionPage(g.appId, steamCleanTitle, localGame?.notionPageId);
 
       if (matchedPage) {
-        // --- JUEGO YA EXISTE EN NOTION ---
         const updatePayload = await buildNotionUpdatePayload({
           matchedPage,
           game: g,
           hours,
+          localStatus: localGame?.status,
           fetchHltb: (name) => this.hltb.searchDuration(name),
           fetchRawg: (name) => this.rawg.searchGame(name),
           fetchWikiUrl: (name) =>
@@ -181,53 +272,53 @@ export class SteamToNotionSyncService {
               : this.wiki.searchArticleUrl(name),
         });
 
-        // Si nada cambió en Notion, NO enviar petición a Notion (cero tráfico inútil)
         if (updatePayload.needsUpdate) {
-          if (this.notion.updatePage) {
-            await this.notion.updatePage(matchedPage.id, {
-              properties: updatePayload.payloadProps,
-              cover: updatePayload.coverPayload,
-              icon: updatePayload.iconPayload,
-            });
-          } else {
-            await this.notion.updatePageProperties(matchedPage.id, updatePayload.payloadProps);
-          }
+          await this.patchNotionPage(matchedPage.id, {
+            properties: updatePayload.payloadProps,
+            cover: updatePayload.coverPayload,
+            icon: updatePayload.iconPayload,
+          });
           updatedNotion++;
 
-          // Actualizar SQLite cache de forma idempotente y unificada
           const resolvedTitle = extractNotionTitle(matchedPage.properties as Record<string, any>) || g.name;
           await this.gameRepo.upsert({
             notionPageId: matchedPage.id,
             title: resolvedTitle,
             cleanTitle: cleanGameTitle(resolvedTitle),
-            steamAppId: g.appId,
+            steamAppId: g.appId > 0 ? g.appId : localGame?.steamAppId ?? undefined,
             playtimeForever: updatePayload.roundedNewHours,
             playtimeNotion: updatePayload.roundedNewHours,
             hltbMain: updatePayload.hltbPrincipal,
-            status: updatePayload.payloadProps["Estado"]?.status?.name || updatePayload.estadoActual || "Por Jugar",
-            platform: "PC",
+            status: this.resolveStatusFromPayload(
+              updatePayload.payloadProps,
+              localGame?.status || updatePayload.estadoActual
+            ),
+            platform: localGame?.platform || "PC",
+            lastSyncAt: new Date(),
           });
 
           await this.sleep();
-        } else {
-          // Si Notion ya estaba al día, pero SQLite local no tenía steamAppId o tenía desalineado notionPageId, unificarlo
-          if (!localGame || !localGame.steamAppId || localGame.notionPageId !== matchedPage.id) {
-            const resolvedTitle = extractNotionTitle(matchedPage.properties as Record<string, any>) || g.name;
-            await this.gameRepo.upsert({
-              notionPageId: matchedPage.id,
-              title: resolvedTitle,
-              cleanTitle: cleanGameTitle(resolvedTitle),
-              steamAppId: g.appId,
-              playtimeForever: updatePayload.roundedNewHours,
-              playtimeNotion: updatePayload.roundedNewHours,
-              hltbMain: updatePayload.hltbPrincipal,
-              status: updatePayload.estadoActual || "Por Jugar",
-              platform: "PC",
-            });
-          }
+        } else if (
+          !localGame ||
+          (g.appId > 0 && !localGame.steamAppId) ||
+          localGame.notionPageId !== matchedPage.id ||
+          Math.round((localGame.playtimeNotion ?? 0) * 10) !== Math.round(updatePayload.roundedNewHours * 10)
+        ) {
+          const resolvedTitle = extractNotionTitle(matchedPage.properties as Record<string, any>) || g.name;
+          await this.gameRepo.upsert({
+            notionPageId: matchedPage.id,
+            title: resolvedTitle,
+            cleanTitle: cleanGameTitle(resolvedTitle),
+            steamAppId: g.appId > 0 ? g.appId : localGame?.steamAppId ?? undefined,
+            playtimeForever: Math.max(localGame?.playtimeForever ?? 0, updatePayload.roundedNewHours),
+            playtimeNotion: updatePayload.roundedNewHours,
+            hltbMain: updatePayload.hltbPrincipal,
+            status: updatePayload.estadoActual || localGame?.status || "Por Jugar",
+            platform: localGame?.platform || "PC",
+            lastSyncAt: new Date(),
+          });
         }
       } else {
-        // --- JUEGO NUEVO: CREAR EN NOTION ---
         const rawgData = await this.rawg.searchGame(g.name);
         const hltbEst = await this.hltb.searchDuration(g.name);
         const wikiUrl = this.wiki.searchGameWikiUrl
@@ -240,6 +331,7 @@ export class SteamToNotionSyncService {
           rawgData,
           hltbEst,
           wikiUrl,
+          localStatus: localGame?.status,
         });
 
         const newPageId = await this.notion.createPage(
@@ -250,37 +342,77 @@ export class SteamToNotionSyncService {
         );
         createdNotion++;
 
-        // Registrar en SQLite cache
         await this.gameRepo.upsert({
           notionPageId: newPageId,
           title: g.name,
           cleanTitle: steamCleanTitle,
-          steamAppId: g.appId,
+          steamAppId: g.appId > 0 ? g.appId : localGame?.steamAppId ?? undefined,
           playtimeForever: createPayload.roundedHours,
           playtimeNotion: createPayload.roundedHours,
           hltbMain: hltbEst.mainHours,
           hltbCompletionist: hltbEst.completionistHours,
-          coverUrl: rawgData?.backgroundImage || null,
+          coverUrl: rawgData?.backgroundImage || localGame?.coverUrl || null,
           genres: JSON.stringify(rawgData?.genres || []),
           link: wikiUrl,
-          platform: "PC",
+          platform: localGame?.platform || "PC",
           status: createPayload.initialStatus,
           startDate: hours > 0 ? formatLocalDate() : null,
+          lastSyncAt: new Date(),
         });
 
-        // Registrar en índices en memoria para subsiguientes coincidencias
         const mockNewPage: NotionPageDelta = {
           id: newPageId,
           lastEditedTime: new Date().toISOString(),
           properties: createPayload.newProps,
           cover: createPayload.newCover,
         };
-        notionBySteamId.set(g.appId, mockNewPage);
+        if (g.appId > 0) notionBySteamId.set(g.appId, mockNewPage);
         notionByCleanTitle.set(steamCleanTitle, mockNewPage);
+        notionById.set(newPageId, mockNewPage);
         allNotionRecords.push({ cleanTitle: steamCleanTitle, page: mockNewPage });
 
         await this.sleep();
       }
+    };
+
+    // 3. Procesar cada juego de Steam (fusionando horas locales si superan a Steam API)
+    for (const g of steamGames) {
+      const steamCleanTitle = cleanGameTitle(g.name);
+      let localGame = await this.gameRepo.findBySteamAppId(g.appId);
+      if (!localGame) {
+        localGame = await this.gameRepo.findByCleanTitle(steamCleanTitle);
+      }
+
+      const effectiveHours = Math.max(g.playtimeMinutes / 60, localGame?.playtimeForever ?? 0);
+      if (effectiveHours < 0.5 && localGame?.status !== "Jugando") {
+        skippedLowPlaytime++;
+        continue;
+      }
+
+      await upsertAndPushEntry(g, effectiveHours, localGame);
+    }
+
+    // 4. Reconciliar juegos locales con sesiones/horas o estado pendiente aún no sincronizado a Notion
+    const { items: localGames } = await this.gameRepo.list({ all: true });
+    for (const localGame of localGames) {
+      if (processedLocalIds.has(localGame.id)) continue;
+
+      const roundedLocal = Math.round((localGame.playtimeForever || 0) * 10) / 10;
+      const roundedNotion = Math.round((localGame.playtimeNotion ?? 0) * 10) / 10;
+      const isPending =
+        localGame.notionPageId.startsWith("steam-auto-") ||
+        roundedLocal > roundedNotion ||
+        localGame.status === "Jugando";
+
+      if (!isPending) continue;
+      if (localGame.playtimeForever < 0.5 && localGame.status !== "Jugando") continue;
+
+      const syntheticGame: SteamOwnedGame = {
+        appId: localGame.steamAppId || 0,
+        name: localGame.title,
+        playtimeMinutes: Math.round((localGame.playtimeForever || 0) * 60),
+      };
+      await upsertAndPushEntry(syntheticGame, localGame.playtimeForever || 0, localGame);
     }
 
     const durationMs = Date.now() - startMs;

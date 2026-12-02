@@ -1,11 +1,9 @@
 ---
-tipo: rfc
+tipo: documentacion
 proyecto: Notion_Rastreador_de_Entretenimiento
-titulo: RFC - Arquitectura Multi-Proveedor de Inteligencia Artificial (Gemini, DeepSeek, Groq, Ollama)
-estado: propuesto / rfc
+estado: borrador
 fecha: 2026-11-01
-autores: [Antigravity Architecture Team]
-tags: [rfc, ai, multi-provider, ollama, groq, deepseek, gemini, local-first]
+tags: [proyecto, documentacion, entretenimiento, local-first, bun, hono]
 ---
 
 # 📑 RFC: Arquitectura Multi-Proveedor de Inteligencia Artificial Soberana

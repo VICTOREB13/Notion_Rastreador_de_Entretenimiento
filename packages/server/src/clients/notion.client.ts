@@ -235,6 +235,45 @@ export class NotionClient implements INotionSyncClient {
     return null;
   }
 
+  async getPage(pageId: string): Promise<NotionPageDelta | null> {
+    if (!this.token || !pageId || pageId.startsWith("steam-auto-")) {
+      return null;
+    }
+
+    const res = await this.fetchWithRetry(`${this.baseUrl}/pages/${pageId}`, {
+      method: "GET",
+      headers: this.headers,
+    });
+
+    if (res.status === 404) {
+      return null;
+    }
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`Notion API getPage error (${res.status}): ${errorText}`);
+    }
+
+    const page = (await res.json()) as {
+      id: string;
+      last_edited_time: string;
+      properties: Record<string, unknown>;
+      archived?: boolean;
+      in_trash?: boolean;
+      cover?: unknown;
+      icon?: unknown;
+    };
+
+    return {
+      id: page.id,
+      lastEditedTime: page.last_edited_time,
+      properties: page.properties,
+      archived: page.archived === true || page.in_trash === true,
+      cover: page.cover,
+      icon: page.icon,
+    };
+  }
+
   async createPage(
     databaseId: string,
     properties: Record<string, unknown>,

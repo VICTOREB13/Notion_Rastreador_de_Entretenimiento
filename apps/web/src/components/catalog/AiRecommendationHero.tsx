@@ -56,6 +56,7 @@ export function AiRecommendationHero({
 
   return (
     <SpotlightCard
+      as="div"
       role="button"
       tabIndex={0}
       aria-label={`Ver detalles de ${activeItem.title}`}

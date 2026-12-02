@@ -93,6 +93,7 @@ export interface NotionPageDelta {
 export interface INotionSyncClient {
   fetchModifiedPages(databaseId: string, lastEditedAfter: Date): Promise<NotionPageDelta[]>;
   fetchAllPages(databaseId: string): Promise<NotionPageDelta[]>;
+  getPage?(pageId: string): Promise<NotionPageDelta | null>;
   createPage(
     databaseId: string,
     properties: Record<string, unknown>,

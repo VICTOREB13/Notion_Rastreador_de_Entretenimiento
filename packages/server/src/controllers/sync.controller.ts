@@ -34,8 +34,18 @@ export const syncController = new Hono()
   })
   .post("/notion", async (c) => {
     try {
-      const gameStats = await notionSyncService.syncGames();
-      const movieStats = await notionSyncService.syncMovies();
+      let forceFullSync = true;
+      try {
+        const body = (await c.req.json()) as { forceFullSync?: boolean };
+        if (typeof body?.forceFullSync === "boolean") {
+          forceFullSync = body.forceFullSync;
+        }
+      } catch {
+        // Body opcional
+      }
+
+      const gameStats = await notionSyncService.syncGames(forceFullSync);
+      const movieStats = await notionSyncService.syncMovies(forceFullSync);
 
       broadcastEvent("catalog_updated", {
         source: "notion_sync",
