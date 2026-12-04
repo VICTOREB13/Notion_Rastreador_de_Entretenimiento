@@ -211,40 +211,42 @@ export default function EntertainmentShowcasePage() {
         version={APP_VERSION}
         onOpenTelemetry={() => setIsTelemetryOpen(true)}
         onOpenAnalytics={() => setIsAnalyticsOpen(true)}
-        actions={
-          <div className="flex items-center gap-2">
+        statusContent={
+          <>
             <LiveGamingBadge status={liveStatus} isLoading={isLiveLoading} />
-            <button
-              type="button"
-              onClick={handleQuickNotionSync}
-              disabled={isQuickSyncing}
-              title="Sincronizar cambios locales/Steam hacia Notion y actualizar catálogo"
-              aria-label="Sincronizar con Notion"
-              className="group flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 hover:border-sky-500/30 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:border-white/10 dark:hover:border-sky-500/30 shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 text-sky-500 ${isQuickSyncing ? "animate-spin" : "group-hover:rotate-45 transition-transform duration-200"}`}
-              />
-              <span className="hidden sm:inline">
-                {isQuickSyncing
-                  ? "Sincronizando"
-                  : quickSyncState === "done"
-                  ? "¡Listo!"
-                  : quickSyncState === "error"
-                  ? "Reintentar"
-                  : "Sync Notion"}
-              </span>
-            </button>
             {isSSEActive && (
               <span
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 dark:border-emerald-500/20 whitespace-nowrap"
                 title="Canal SSE /api/events activo y escuchando cambios"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 Live Sync
               </span>
             )}
-          </div>
+          </>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={handleQuickNotionSync}
+            disabled={isQuickSyncing}
+            title="Sincronizar cambios locales/Steam hacia Notion y actualizar catálogo"
+            aria-label="Sincronizar con Notion"
+            className="group h-9 flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 hover:border-sky-500/30 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:border-white/10 dark:hover:border-sky-500/30 shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-sky-500 shrink-0 ${isQuickSyncing ? "animate-spin" : "group-hover:rotate-45 transition-transform duration-200"}`}
+            />
+            <span className="hidden sm:inline">
+              {isQuickSyncing
+                ? "Sincronizando"
+                : quickSyncState === "done"
+                ? "¡Listo!"
+                : quickSyncState === "error"
+                ? "Reintentar"
+                : "Sync Notion"}
+            </span>
+          </button>
         }
       />
 

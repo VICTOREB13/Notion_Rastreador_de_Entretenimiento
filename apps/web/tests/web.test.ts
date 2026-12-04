@@ -1227,6 +1227,56 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     expect(telemetryContent).toContain("Enviar a Notion");
     expect(telemetryContent).toContain("Traer de Notion");
   });
+
+  test("v2.7.1 (Header & Contrast): BrandHeader two-tier layout, dual Light/Dark LiveGamingBadge & separated statusContent/actions", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+
+    const brandHeaderPath = path.resolve(__dirname, "../src/components/brand/BrandHeader.tsx");
+    const brandHeaderContent = fs.readFileSync(brandHeaderPath, "utf-8");
+    expect(brandHeaderContent.split("\n").length).toBeLessThan(300);
+    expect(brandHeaderContent).toContain("statusContent?: React.ReactNode");
+    expect(brandHeaderContent).toContain("actions?: React.ReactNode");
+    expect(brandHeaderContent).toContain("lg:flex-row");
+    expect(brandHeaderContent).toContain("min-w-0 flex-1");
+    expect(brandHeaderContent).toContain("whitespace-nowrap");
+    expect(brandHeaderContent).toContain("Centro de comando para videojuegos, cinefilia y enriquecimiento IA.");
+    expect(brandHeaderContent).toContain("lg:items-end");
+    expect(brandHeaderContent).toContain("h-9");
+
+    const badgePath = path.resolve(__dirname, "../src/components/live/LiveGamingBadge.tsx");
+    const badgeContent = fs.readFileSync(badgePath, "utf-8");
+    expect(badgeContent).toContain("bg-emerald-50/90");
+    expect(badgeContent).toContain("dark:bg-emerald-950/60");
+    expect(badgeContent).toContain("text-emerald-900");
+    expect(badgeContent).toContain("dark:text-emerald-200");
+    expect(badgeContent).toContain("text-emerald-700");
+    expect(badgeContent).toContain("dark:text-emerald-400");
+    expect(badgeContent).toContain("text-emerald-950");
+    expect(badgeContent).toContain("dark:text-emerald-100");
+    expect(badgeContent).toContain("text-emerald-800");
+    expect(badgeContent).toContain("dark:text-emerald-300");
+    expect(badgeContent).toContain("bg-emerald-100/80");
+    expect(badgeContent).toContain("dark:bg-emerald-900/40");
+    expect(badgeContent).toContain("whitespace-nowrap");
+
+    const pagePath = path.resolve(__dirname, "../src/app/page.tsx");
+    const pageContent = fs.readFileSync(pagePath, "utf-8");
+    expect(pageContent).toContain("statusContent={");
+    expect(pageContent).toContain("actions={");
+    const statusIdx = pageContent.indexOf("statusContent={");
+    const actionsIdx = pageContent.indexOf("actions={");
+    const liveBadgeIdx = pageContent.indexOf("<LiveGamingBadge", statusIdx);
+    const liveSyncIdx = pageContent.indexOf("Live Sync", statusIdx);
+    const syncNotionIdx = pageContent.indexOf("Sync Notion", actionsIdx);
+    expect(statusIdx).toBeGreaterThan(-1);
+    expect(actionsIdx).toBeGreaterThan(statusIdx);
+    expect(liveBadgeIdx).toBeGreaterThan(statusIdx);
+    expect(liveBadgeIdx).toBeLessThan(actionsIdx);
+    expect(liveSyncIdx).toBeGreaterThan(statusIdx);
+    expect(liveSyncIdx).toBeLessThan(actionsIdx);
+    expect(syncNotionIdx).toBeGreaterThan(actionsIdx);
+  });
 });
 
 

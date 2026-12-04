@@ -37,7 +37,7 @@ jobs:
           if [ -f .agents/bunfig.toml ]; then
             bun run test
           else
-            bun test ./packages ./apps
+            bun test ./packages && bun test ./apps
           fi
 
       - name: 📋 Validate Artifacts, Heuristics & SDD Contracts

@@ -126,7 +126,7 @@ export function CatalogHeader({
           onChange={(val) => onCategoryChange(val as CategoryFilter)}
           size="md"
           ariaLabel="Filtro de categorías de entretenimiento"
-          className="self-start shadow-xs shrink-0"
+          className="self-start max-w-full overflow-x-auto shadow-xs shrink-0"
         />
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">

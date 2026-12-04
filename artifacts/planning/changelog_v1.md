@@ -18,6 +18,19 @@ Todos los cambios notables de este proyecto se documentarán en este archivo sig
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Rediseño Responsivo en 2 Filas de `BrandHeader.tsx` y Separación de `statusContent` / `actions` (`apps/web/src/components/brand/BrandHeader.tsx`, `apps/web/src/app/page.tsx`):**
+  - Añadida prop opcional `statusContent?: React.ReactNode` en `BrandHeaderProps` para desacoplar indicadores de estado en vivo (`LiveGamingBadge` y badge SSE `Live Sync`) de la fila de comandos (`Sync Notion`, `ThemeToggle`, `Analíticas`, `Telemetría & IA`).
+  - Reestructurado el contenedor raíz a `flex-col lg:flex-row lg:items-center` con columna izquierda `min-w-0 flex-1`, `whitespace-nowrap` en eyebrow (`Personal Engineering Suite` y `Obsidian & Crimson`) y subtítulo conciso Anti-Slop, evitando la compresión vertical del `<h1>` y el eyebrow en escritorio.
+- **Contraste Dual Light/Dark en `LiveGamingBadge.tsx` (`apps/web/src/components/live/LiveGamingBadge.tsx`):**
+  - Añadidas variantes claras y oscuras nítidas (`bg-emerald-50/90 dark:bg-emerald-950/60`, `text-emerald-900 dark:text-emerald-200`, `text-emerald-700 dark:text-emerald-400`, `text-emerald-950 dark:text-emerald-100`, `bg-emerald-100/80 dark:bg-emerald-900/40`) garantizando legibilidad WCAG en Light Mode.
+- **Aislamiento de Procesos de Test en CI (`.github/workflows/harness-ci.yml`):**
+  - Reemplazado `bun test ./packages ./apps` por `bun test ./packages && bun test ./apps` en el fallback del workflow para evitar contaminación cruzada de `mock.module()` entre paquetes y `apps/web/tests/api-proxy.test.ts`.
+
+---
+
 ## [2.7.0] - 2026-12-01 (Modernización Web Integral W3C/WHATWG, Top Layer Nativo, Anchor Positioning y WCAG 2.1 AA)
 
 ### Added

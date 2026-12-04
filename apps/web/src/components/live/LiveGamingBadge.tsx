@@ -33,24 +33,24 @@ export function LiveGamingBadge({ status, isLoading, className }: LiveGamingBadg
     return (
       <div
         className={cn(
-          "inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-xs text-emerald-200 backdrop-blur-md shadow-xs animate-in fade-in duration-300 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/10 cursor-default select-none",
+          "inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-emerald-50/90 dark:bg-emerald-950/60 border border-emerald-500/35 dark:border-emerald-500/30 text-xs text-emerald-900 dark:text-emerald-200 backdrop-blur-md shadow-xs animate-in fade-in duration-300 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/10 cursor-default select-none",
           className
         )}
       >
-        <span className="relative flex h-2 w-2">
+        <span className="relative flex h-2 w-2 shrink-0">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
           <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
         </span>
-        <div className="flex items-center gap-1.5 font-medium">
-          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+        <div className="flex items-center gap-1.5 font-medium min-w-0">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
             Jugando AHORA:
           </span>
-          <span className="font-semibold text-emerald-100 max-w-[180px] sm:max-w-[260px] truncate">
+          <span className="font-semibold text-emerald-950 dark:text-emerald-100 max-w-[180px] sm:max-w-[260px] truncate">
             {activeGame.title}
           </span>
         </div>
         {activeGame.sessionMinutes ? (
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-300/80 bg-emerald-900/40 px-1.5 py-0.5 rounded border border-emerald-500/20">
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-800 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded border border-emerald-500/25 dark:border-emerald-500/20 whitespace-nowrap">
             <Clock className="w-2.5 h-2.5" />
             {formatMinutes(activeGame.sessionMinutes)}
           </span>
