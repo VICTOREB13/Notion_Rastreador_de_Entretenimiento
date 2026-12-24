@@ -4,17 +4,14 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*",
     "apps/*"
   ],
   "scripts": {
     "typecheck": "bun --filter \"@repo/*\" typecheck",
-    "db:generate": "bun --filter @repo/database db:generate",
-    "db:migrate": "bun --filter @repo/database db:migrate",
-    "db:push": "bun --filter @repo/database db:push",
-    "db:seed": "bun --filter @repo/database db:seed",
-    "server:dev": "bun --filter @repo/server dev",
-    "server:start": "bun --filter @repo/server start",
+    "daemon:dev": "go -C services/daemon run ./cmd/daemon",
+    "daemon:test": "go -C services/daemon test -count=1 ./...",
+    "daemon:vet": "go -C services/daemon vet ./...",
+    "daemon:build": "go -C services/daemon build -trimpath -ldflags=\"-s -w\" -o bin/daemon ./cmd/daemon",
     "web:dev": "bun --filter @repo/web dev",
     "web:build": "bun --filter @repo/web build",
     "web:start": "bun --filter @repo/web start",
@@ -24,8 +21,8 @@
     "docker:logs": "docker compose logs -f",
     "docker:pull": "docker compose pull",
     "test:harness": "bun .agents/scripts/run_bun_tool.ts test",
-    "test:app": "bun test ./packages && bun test ./apps",
-    "test": "bun .agents/scripts/run_bun_tool.ts test && bun test ./packages && bun test ./apps",
+    "test:app": "bun test ./apps",
+    "test": "bun .agents/scripts/run_bun_tool.ts test && bun test ./apps",
     "test:audit": "bun .agents/skills/test-craft/scripts/audit_test_suite.ts",
     "test:artifacts": "bun .agents/scripts/validate_existing_artifacts.ts",
     "lint:contracts": "bun .agents/scripts/lint_contracts.ts",
@@ -42,9 +39,5 @@
     "@types/node": "^22.13.0",
     "confbox": "^0.3.1",
     "typescript": "^5.8.0"
-  },
-  "dependencies": {
-    "hono": "^4.13.23",
-    "zod": "^4.6.7"
   }
 }

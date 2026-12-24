@@ -3,16 +3,16 @@ title: API de Películas
 tipo: api_spec
 estado: activo
 fecha: 2026-12-24
-tags: [proyecto, api-spec, movies, entretenimiento, hono, sqlite]
+tags: [proyecto, api-spec, movies, entretenimiento, go, sqlite]
 ---
 
 # API de Películas (`/api/movies`)
 
-> Controlador: `packages/server/src/controllers/movies.controller.ts`. Índice general y esquemas compartidos en [Especificación de API](../api_spec.md).
+> Controlador: `services/daemon/internal/features/movies/handler.go`. Índice general y esquemas compartidos en [Especificación de API](../api_spec.md).
 
 ## Modelos
 
-- **`Movie` (`movies`):** `id`, `notionPageId`, `title`, `cleanTitle`, `tmdbId`, `posterUrl`, `overview`, `genres` (`string[]` en DTO), `wikiUrl`, `status` (`"Por Ver" | "Viendo" | "Vista"`), `year`, `lastSyncAt`, `createdAt`, `updatedAt`.
+- **`Movie` (`movies`):** `id`, `notionPageId`, `title`, `cleanTitle`, `tmdbId`, `posterUrl`, `coverExpiryAt`, `coverLocalPath`, `overview`, `genres` (`string[]` en DTO), `wikiUrl`, `status` (`"Por Ver" | "Viendo" | "Vista"`), `year`, `completionDate`, `rating`, `summary`, `lastSyncAt`, `createdAt`, `updatedAt`.
 - **`AiEnrichmentDto` (`ai_enrichments`, `targetType: "MOVIE"`):** `vibeTags: string[]`, `personalizedPitch: string`, `thematicTropes: string[]`.
 - **Resolución de `:id`:** Los endpoints por identificador buscan primero por `id` (CUID/UUID) y luego por slug `cleanTitle`.
 

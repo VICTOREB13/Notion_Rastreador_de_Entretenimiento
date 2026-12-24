@@ -3,12 +3,12 @@ title: Especificación de API y Modelos de Datos
 tipo: api_spec
 estado: activo
 fecha: 2026-12-24
-tags: [proyecto, api-spec, entretenimiento, sdd, vsa, hono, sqlite]
+tags: [proyecto, api-spec, entretenimiento, sdd, vsa, go, sqlite]
 ---
 
 # Especificación de API y Modelos de Datos
 
-> **Living Doc (Índice Particionado):** Resume los modelos compartidos de SQLite, el esquema de Notion y las integraciones externas, y enlaza a cada especificación de dominio donde residen los **25 contratos HTTP/SSE exactos** servidos por el daemon (`packages/server/src/app.ts` y `services/daemon/`).
+> **Living Doc (Índice Particionado):** Resume los modelos compartidos de SQLite, el esquema de Notion y las integraciones externas, y enlaza a cada especificación de dominio donde residen los **25 contratos HTTP/SSE exactos** servidos exclusivamente por el daemon Go (`services/daemon/`).
 
 ## Dominios
 
@@ -26,9 +26,9 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 
 ## Modelos Compartidos
 
-### 1. Resumen de Tablas SQLite (`entertainment.db`, Prisma ORM)
+### 1. Resumen de Tablas SQLite (`entertainment.db`, `modernc.org/sqlite`)
 
-| Tabla | Modelo Prisma | Dominio | Uso Principal |
+| Tabla | Entidad Go (`internal/domain`) | Dominio | Uso Principal |
 | :--- | :--- | :--- | :--- |
 | `games` | `Game` | Catálogo videojuegos | Sincronización Steam + Notion + HLTB |
 | `movies` | `Movie` | Catálogo cine | Sincronización TMDB + Wikipedia + Notion |
@@ -37,64 +37,65 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 | `ai_settings` | `AiSettings` | Configuración IA | Proveedor activo, modelo y claves |
 | `ai_enrichments` | `AiEnrichment` | Fichas semánticas IA | `vibeTags`, pitch y tropos en caché |
 
-- **Compuerta de Arranque SQLite:** Mientras `databaseReady === false` en `packages/server/src/app.ts`, `GET /healthz` y `/api/*` responden `503 Service Unavailable` con `status: "waiting_for_db"`.
+- **Compuerta de Arranque SQLite:** Mientras `ReadinessGate.IsReady()` sea `false` en `services/daemon/internal/platform/httpx/readiness.go` (conectada en `services/daemon/cmd/daemon/main.go`), `GET /healthz` y `/api/*` responden `503 Service Unavailable` con `status: "waiting_for_db"`.
 
 #### Tabla `games` (`Game`)
-- `id` (`String`, PK, CUID/UUID)
-- `notionPageId` (`String`, Unique, Indexed)
-- `title` (`String`), `cleanTitle` (`String`, Indexed)
-- `steamAppId` (`Int?`, Indexed)
-- `playtimeForever` (`Float`, default `0.0`), `playtimeNotion` (`Float`, default `0.0`)
-- `hltbMain` (`Float?`), `hltbCompletionist` (`Float?`)
-- `coverUrl` (`String?`), `coverExpiryAt` (`String?`), `coverLocalPath` (`String?`), `pendingPush` (`Boolean`, default `false`), `link` (`String?`), `platform` (`String`, default `"PC"`)
-- `genres` (`String` JSON array, default `"[]"`), `notionGenres` (`String` JSON array, default `"[]"`)
-- `rating` (`Float?`, escala `1.0` a `5.0`)
-- `completedAt` (`String?`), `completionDate` (`String?`, alias histórico), `startDate` (`String?`)
-- `userNotes` (`String?`), `personalSummary` (`String?`, alias), `summary` (`String?`, alias histórico)
-- `status` (`String`: `"Por Jugar" | "Jugando" | "Jugado"`, default `"Por Jugar"`, Indexed)
-- `lastSyncAt` (`DateTime?`), `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
+- `id` (`TEXT`, PK)
+- `notionPageId` (`TEXT`, Unique, Indexed)
+- `title` (`TEXT`), `cleanTitle` (`TEXT`, Indexed)
+- `steamAppId` (`INTEGER?`, Indexed)
+- `playtimeForever` (`REAL`, default `0.0`), `playtimeNotion` (`REAL`, default `0.0`)
+- `hltbMain` (`REAL?`), `hltbCompletionist` (`REAL?`)
+- `coverUrl` (`TEXT?`), `coverExpiryAt` (`TEXT?`), `coverLocalPath` (`TEXT?`), `pendingPush` (`INTEGER`, boolean default `0`), `link` (`TEXT?`), `platform` (`TEXT`, default `"PC"`)
+- `genres` (`TEXT` JSON array, default `"[]"`), `notionGenres` (`TEXT` JSON array, default `"[]"`)
+- `rating` (`REAL?`, escala `1.0` a `5.0`)
+- `completedAt` (`TEXT?`), `completionDate` (`TEXT?`, alias histórico), `startDate` (`TEXT?`)
+- `userNotes` (`TEXT?`), `personalSummary` (`TEXT?`, alias), `summary` (`TEXT?`, alias histórico)
+- `status` (`TEXT`: `"Por Jugar" | "Jugando" | "Jugado"`, default `"Por Jugar"`, Indexed)
+- `lastSyncAt` (`INTEGER?`), `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
 - Relaciones: `sessions: GameSession[]`, `dailyPlaytime: DailyPlaytime[]`.
-- Índices: `@@index([status, cleanTitle])`, `@@index([steamAppId])`, `@@index([notionPageId])`.
+- Índices: `(status, cleanTitle)`, `(steamAppId)`, `(notionPageId)`.
 
 #### Tabla `movies` (`Movie`)
-- `id` (`String`, PK, CUID/UUID)
-- `notionPageId` (`String`, Unique, Indexed)
-- `title` (`String`), `cleanTitle` (`String`, Indexed)
-- `tmdbId` (`Int?`, Indexed)
-- `posterUrl` (`String?`), `coverExpiryAt` (`String?`), `coverLocalPath` (`String?`), `pendingPush` (`Boolean`, default `false`), `overview` (`String?`), `wikiUrl` (`String?`)
-- `genres` (`String` JSON array, default `"[]"`)
-- `status` (`String`: `"Por Ver" | "Viendo" | "Vista"`, default `"Por Ver"`, Indexed)
-- `year` (`Int?`), `lastSyncAt` (`DateTime?`), `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
-- Índices: `@@index([status, cleanTitle])`, `@@index([tmdbId])`, `@@index([notionPageId])`.
+- `id` (`TEXT`, PK)
+- `notionPageId` (`TEXT`, Unique, Indexed)
+- `title` (`TEXT`), `cleanTitle` (`TEXT`, Indexed)
+- `tmdbId` (`INTEGER?`, Indexed)
+- `posterUrl` (`TEXT?`), `coverExpiryAt` (`TEXT?`), `coverLocalPath` (`TEXT?`), `pendingPush` (`INTEGER`, boolean default `0`), `overview` (`TEXT?`), `wikiUrl` (`TEXT?`)
+- `genres` (`TEXT` JSON array, default `"[]"`)
+- `status` (`TEXT`: `"Por Ver" | "Viendo" | "Vista"`, default `"Por Ver"`, Indexed)
+- `year` (`INTEGER?`), `completionDate` (`TEXT?`), `rating` (`REAL?`, escala `1.0` a `5.0`), `summary` (`TEXT?`)
+- `lastSyncAt` (`INTEGER?`), `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
+- Índices: `(status, cleanTitle)`, `(tmdbId)`, `(notionPageId)`.
 
 #### Tabla `game_sessions` (`GameSession`)
-- `id` (`String`, PK), `gameId` (`String`, FK -> `games.id` con `onDelete: Cascade`, Indexed)
-- `steamAppId` (`Int?`), `startedAt` (`DateTime`, Indexed), `endedAt` (`DateTime?`)
-- `durationMinutes` (`Int`, default `0`), `isLive` (`Boolean`, default `false`, Indexed)
-- `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
-- Índices: `@@index([gameId, startedAt])`, `@@index([isLive])`.
+- `id` (`TEXT`, PK), `gameId` (`TEXT`, FK -> `games.id` con `ON DELETE CASCADE`, Indexed)
+- `steamAppId` (`INTEGER?`), `startedAt` (`INTEGER`, Indexed), `endedAt` (`INTEGER?`)
+- `durationMinutes` (`INTEGER`, default `0`), `isLive` (`INTEGER`, boolean default `0`, Indexed)
+- `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
+- Índices: `(gameId, startedAt)`, `(isLive)`.
 
 #### Tabla `daily_playtime` (`DailyPlaytime`)
-- `id` (`String`, PK), `date` (`String` `YYYY-MM-DD`, Indexed)
-- `gameId` (`String`, FK -> `games.id` con `onDelete: Cascade`, Indexed)
-- `minutes` (`Int`, default `0`), `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
-- Restricciones e índices: `@@unique([date, gameId])`, `@@index([date])`.
+- `id` (`TEXT`, PK), `date` (`TEXT` `YYYY-MM-DD`, Indexed)
+- `gameId` (`TEXT`, FK -> `games.id` con `ON DELETE CASCADE`, Indexed)
+- `minutes` (`INTEGER`, default `0`), `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
+- Restricciones e índices: `UNIQUE(date, gameId)`, `(date)`.
 
 #### Tabla `ai_enrichments` (`AiEnrichment`)
-- `id` (`String`, PK), `targetType` (`"GAME" | "MOVIE"`, Indexed), `targetId` (`String`, Indexed)
-- `vibeTags` (`String` JSON array, default `"[]"`), `personalizedPitch` (`String`)
-- `thematicTropes` (`String` JSON array, default `"[]"`), `completionEstimateWeeks` (`Float?`)
-- `provider` (`"gemini" | "deepseek" | "groq" | "ollama"`), `modelUsed` (`String`), `rawResponse` (`String?`)
-- `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
-- Restricciones e índices: `@@unique([targetType, targetId])`, `@@index([targetType])`.
+- `id` (`TEXT`, PK), `targetType` (`"GAME" | "MOVIE"`, Indexed), `targetId` (`TEXT`, Indexed)
+- `vibeTags` (`TEXT` JSON array, default `"[]"`), `personalizedPitch` (`TEXT`)
+- `thematicTropes` (`TEXT` JSON array, default `"[]"`), `completionEstimateWeeks` (`REAL?`)
+- `provider` (`"gemini" | "deepseek" | "groq" | "ollama"`), `modelUsed` (`TEXT`), `rawResponse` (`TEXT?`)
+- `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
+- Restricciones e índices: `UNIQUE(targetType, targetId)`, `(targetType)`.
 
 #### Tabla `ai_settings` (`AiSettings`)
-- `id` (`String`, PK fijo `"default"`)
+- `id` (`TEXT`, PK fijo `"default"`)
 - `activeProvider` (`"gemini" | "deepseek" | "groq" | "ollama"`, default `"gemini"`)
-- `geminiApiKey` (`String?`), `deepseekApiKey` (`String?`), `groqApiKey` (`String?`)
-- `ollamaBaseUrl` (`String?`, default `"http://localhost:11434"`)
-- `selectedModel` (`String`), `temperature` (`Float`)
-- `createdAt` (`DateTime`), `updatedAt` (`DateTime`)
+- `geminiApiKey` (`TEXT?`), `deepseekApiKey` (`TEXT?`), `groqApiKey` (`TEXT?`)
+- `ollamaBaseUrl` (`TEXT?`, default `"http://localhost:11434"`)
+- `selectedModel` (`TEXT`), `temperature` (`REAL`, default `0.35`)
+- `createdAt` (`INTEGER`), `updatedAt` (`INTEGER`)
 
 ---
 
@@ -108,12 +109,15 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 | `Horas Jugadas` | `number` | Horas totales con 1 decimal |
 | `HLTB Principal` | `number` | Horas estimadas historia principal |
 | `HLTB Completista` | `number` | Horas estimadas 100% completista |
-| `Portada` | `files` | URL de imagen de portada/banner |
+| `Portada` | `files` | URL de imagen de portada/banner (con caché local si es efímera S3) |
 | `Géneros` | `multi_select` | Lista de géneros |
 | `Link` | `url` | Enlace oficial (Wikipedia o Steam Store) |
 | `Plataforma` | `select` | Plataforma (`PC`, etc.) |
 | `Estado` | `status` / `select` | `Por Jugar`, `Jugando`, `Jugado` |
 | `Fecha de Inicio` | `date` | Fecha ISO `YYYY-MM-DD` |
+| `Fecha de Culminación` | `date` | Fecha ISO `YYYY-MM-DD` |
+| `Calificación` | `number` / `select` | Escala `1.0` a `5.0` |
+| `Mi Resumen` / `Reseña` | `rich_text` / cuerpo | Opinión o reseña personal (respaldada por `blocks.children`) |
 
 > **Exclusividad Local de IA:** `vibeTags`, `personalizedPitch`, `thematicTropes` y `completionEstimateWeeks` se persisten **únicamente en SQLite local** y nunca crean ni modifican columnas en Notion.
 
@@ -121,9 +125,11 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 | Propiedad Notion | Tipo Notion | Propósito / Formato |
 | :--- | :--- | :--- |
 | `Título` | `title` | Nombre de película, opcionalmente `Título (YYYY)` |
-| `Portada` | `files` | URL del póster oficial en TMDB |
+| `Portada` | `files` | URL del póster oficial en TMDB (con caché local si es efímera S3) |
 | `Sinopsis` / `Overview` | `rich_text` | Sinopsis de TMDB en español (separada de `Mi Resumen` / `Reseña` / bloques de usuario) |
 | `Mi Resumen` / `Reseña` | `rich_text` / cuerpo | Opinión o reseña personal (respaldada por `blocks.children`) |
+| `Calificación` | `number` / `select` | Escala `1.0` a `5.0` |
+| `Fecha de Culminación` | `date` | Fecha ISO `YYYY-MM-DD` |
 | `Géneros` | `select` / `multi_select` | Género principal o etiquetas |
 | `Link` | `url` | URL a Wikipedia en español |
 | `Año` | `number` | Año de estreno |
@@ -133,7 +139,7 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 
 ### 3. APIs Externas Consumidas
 
-- **Notion REST API (`https://api.notion.com/v1`):** Autenticación `Authorization: Bearer {NOTION_TOKEN}` con cabecera `Notion-Version`. Consulta delta vía `POST /databases/{database_id}/query` filtrando por `timestamp: "last_edited_time"` (`after` con lookback de 2 min) y mutación vía `POST /pages` y `PATCH /pages/{page_id}`.
+- **Notion REST API (`https://api.notion.com/v1`):** Autenticación `Authorization: Bearer {NOTION_TOKEN}` con cabecera `Notion-Version`. Consulta delta vía `POST /databases/{database_id}/query` filtrando por `timestamp: "last_edited_time"` (`after` con lookback de 2 min), lectura de reseñas vía `blocks.children` y mutación vía `POST /pages` y `PATCH /pages/{page_id}`.
 - **Steam Web API (`https://api.steampowered.com`):** `IPlayerService/GetOwnedGames/v0001`, `ISteamUser/GetPlayerSummaries/v0002` (actividad en vivo) y Store API `store.steampowered.com/api/appdetails` (portadas y géneros en español).
 - **TMDB API (`https://api.themoviedb.org`):** Búsqueda de películas en `es-ES` con título y año opcional.
 - **Wikipedia OpenSearch API (`https://es.wikipedia.org/w/api.php`):** `action=opensearch&limit=1&namespace=0&format=json`.

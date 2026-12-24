@@ -1,47 +1,54 @@
-# ==============================================================================
-# Docker Build Context Ignore List
-# Prevents large host directories, native binaries, and secrets from entering build context
-# ==============================================================================
-
-# Dependency and cache directories (avoid cross-compilation host pollution)
-node_modules
-.bun
-.npm
-
-# Next.js and TypeScript build artifacts
-.next
-dist
-build
-out
-*.tsbuildinfo
-
-# SQLite Database files (mount via volumes at runtime instead)
+# Minimal depth-aware Docker build context (<1 MB)
+**/node_modules
+**/.bun
+**/.npm
+**/.next
+**/dist
+**/build
+**/out
+**/bin
+**/*.exe
+**/*.tsbuildinfo
+services/daemon
 data
-*.db
-*.db-journal
-*.db-shm
-*.db-wal
-
-# Local environment configuration and credentials
-.env
-.env*.local
-
-# Git version control
+**/data
+**/*.db
+**/*.db-journal
+**/*.db-shm
+**/*.db-wal
+**/.env
+**/.env.*
+!**/.env.example
+**/*_test.go
+apps/web/tests
+**/*.test.ts
+**/*.test.tsx
+coverage
+playwright-report
+test-results
 .git
 .github
-
-# IDE and temporary folders
+.devcontainer
 .vscode
 .idea
 _workspace
-*.log
-
-# Metodología Interna de Agentes y Harness
+**/*.log
+**/*.tmp
+.DS_Store
+Thumbs.db
+Allo-1.2.5.zip
 .agents
 scripts
 artifacts
 AGENTS.md
 Master Prompt.md
 PROJECT_BRIEF.md
-src
-
+README.md
+LICENSE
+bunfig.toml
+docker-compose.yml
+.gitattributes
+.gitignore
+.keep
+/src
+packages

@@ -17,11 +17,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  quality-gate:
-    name: Deterministic Quality Gate
+  go-daemon:
+    name: Go Daemon (vet, test, static build)
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: "file:./data/entertainment.db"
+    defaults:
+      run:
+        working-directory: services/daemon
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: services/daemon/go.mod
+          cache: true
+          cache-dependency-path: services/daemon/go.sum
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run go test
+        run: go test -count=1 ./...
+
+      - name: Build static Linux daemon binary
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/daemon ./cmd/daemon
+
+  web-harness:
+    name: Web & Harness Quality Gate
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -34,14 +61,30 @@ jobs:
         with:
           bun-version: "1.5.0"
 
+      - name: Cache Bun install cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-
+
+      - name: Cache Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-${{ hashFiles('bun.lock', 'apps/web/package.json', 'apps/web/postcss.config.mjs', 'apps/web/tsconfig.json', 'apps/web/src/**', 'apps/web/next.config.mjs') }}
+          restore-keys: |
+            nextjs-
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Prepare Prisma Client and SQLite schema
-        run: |
-          mkdir -p packages/database/prisma/data data
-          bun run db:generate
-          bun run db:push
-
       - name: Run check:all (types, lint, fmt, contracts, artifacts, skills, tests)
         run: bun run check:all
+
+      - name: Run typecheck
+        run: bun run typecheck
+
+      - name: Build Next.js standalone showcase
+        run: bun run web:build
