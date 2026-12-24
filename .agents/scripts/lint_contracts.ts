@@ -30,7 +30,7 @@ export interface LintContractsResult {
   summary: string;
 }
 
-export const DEFAULT_SRC_DIRS = ["src", "lib", "routes", "app", "features", "cmd", "internal", "packages"];
+export const DEFAULT_SRC_DIRS = ["src", "lib", "routes", "app", "features", "cmd", "internal", "packages", "services"];
 const ALL_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".dart", ".php", ".py", ".go", ".rs"];
 
 const TEST_FILE_RE = /^(?:.*\.(?:test|spec)\.[cm]?[jt]sx?|.*_test\.(?:go|dart)|test_.*\.py)$/i;
@@ -183,7 +183,7 @@ Usage: bun .agents/scripts/lint_contracts.ts [--spec <api_spec.md>] [--src <dir>
 
 Options:
   --spec <path>       Path to api_spec.md or api/ directory (default: artifacts/architecture/api_spec.md + api/*.md)
-  --src, -s <dir>     Source dir(s) to scan (default: src, lib, routes, app, features, cmd, internal, packages)
+  --src, -s <dir>     Source dir(s) to scan (default: src, lib, routes, app, features, cmd, internal, packages, services)
   --stack <name>      Tech stack to audit (node, flutter, laravel, python, go, rust, auto)
   --slice <name>      Filter contracts and routes by Vertical Slice
   --json              Emit structured JSON output

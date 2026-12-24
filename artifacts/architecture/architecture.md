@@ -198,6 +198,19 @@ flowchart TD
   3. Añadir selector de proveedor con test de latencia en `TelemetryModal.tsx`.
   4. Incorporar suite de pruebas unitarias con mocks HTTP para cada adaptador.
 
+### ADR-005: Migración del Daemon a Go Puro y Excepción SQLite (`modernc.org/sqlite`)
+
+- **Estado:** Aceptado (en implementación progresiva junto a la convivencia temporal de `packages/server`).
+- **Contexto:** El runtime Bun + Prisma sobre HDD lentos arrastraba overhead de memoria, binario pesado y fricción de locks con el wrapper nativo de Prisma. El catálogo `stack-go` prioriza PostgreSQL por defecto, pero este proyecto es single-user local-first y ya opera sobre un archivo SQLite WAL persistido en volumen (`entertainment.db`).
+- **Decisión:**
+  - Implementar el nuevo daemon en `services/daemon/` bajo **`stack-go`** con **Go puro (`CGO_ENABLED=0`)**, `net/http` (`ServeMux` con patrones de verbo), `log/slog` estructurado en JSON y compilación estática `GOOS=linux GOARCH=amd64 -ldflags="-s -w"`.
+  - **Excepción documentada de persistencia:** Mantener **SQLite** embebido mediante el driver pure-Go **`modernc.org/sqlite`** (cero CGO) para preservar compatibilidad directa con bases existentes y despliegues ligeros en volumen único.
+  - Activar `sqlite.StrictPragmas(true)` al arranque, rechazar parámetros `_pragma` o `;` en `DATABASE_URL`, abrir el pool con `SetMaxOpenConns(1)` y aplicar el DSN validado `_busy_timeout=15000&_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_txlock=immediate`.
+  - Embeber migraciones idempotentes (`go:embed`) compatibles con el esquema Prisma actual e incorporar columnas seguras (`coverExpiryAt`, `coverLocalPath`, `pendingPush`) mediante `PRAGMA table_info` + `ALTER TABLE`.
+  - Reemplazar SDKs pesados de IA por llamadas REST directas `net/http` con `responseMimeType: "application/json"`, manteniendo exclusividad local de los enriquecimientos en SQLite.
+  - Añadir caché local de portadas en `COVERS_DIR` servida por `GET /api/media/notion/:entity/:id` con nombres basados en hash SHA-256 para evitar *path traversal*.
+  - Levantar el servidor HTTP inmediatamente detrás de `ReadinessGate` (`503 waiting_for_db` en `/healthz` y `/api/*`) mientras `WaitForDatabase` reintenta con backoff exponencial hasta estar operativo.
+
 ---
 
 ## Documentos Relacionados
