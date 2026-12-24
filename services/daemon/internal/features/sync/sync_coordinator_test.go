@@ -78,6 +78,7 @@ func TestSyncCoordinator_SerializesNotionFirstAndPendingPush(t *testing.T) {
 
 	// 1. Si Notion falla, guarda pendingPush=true y un pull no pisa las horas locales.
 	var wg gosync.WaitGroup
+	secondQueued := make(chan struct{})
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
@@ -86,8 +87,14 @@ func TestSyncCoordinator_SerializesNotionFirstAndPendingPush(t *testing.T) {
 	<-entered
 	go func() {
 		defer wg.Done()
+		close(secondQueued)
 		_, _ = coord.SyncGames(ctx, true)
 	}()
+	<-secondQueued
+	// Garantizar contención real sobre el semáforo mientras la primera operación sigue retenida.
+	if len(coord.sem) != 1 {
+		t.Fatalf("expected coordinator semaphore occupied (len=1), got %d", len(coord.sem))
+	}
 	close(release)
 	wg.Wait()
 
@@ -99,9 +106,9 @@ func TestSyncCoordinator_SerializesNotionFirstAndPendingPush(t *testing.T) {
 		t.Fatalf("expected pendingPush=true and local 10h preserved after Notion failure, got %+v", afterFail)
 	}
 
-	// 2. Cuando Notion vuelve, el siguiente SyncGames reintenta el push primero y guarda last_edited_time real.
+	// 2. Cuando Notion vuelve, el siguiente SyncGames (incremental) reintenta el push primero y omite réplica vieja (14:00 < 15:00).
 	failUpdate.Store(false)
-	if _, err := coord.SyncGames(ctx, true); err != nil {
+	if _, err := coord.SyncGames(ctx, false); err != nil {
 		t.Fatal(err)
 	}
 	afterOK, _ := games.FindByID(ctx, g.ID)

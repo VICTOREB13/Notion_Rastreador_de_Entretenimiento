@@ -12,7 +12,7 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 
 ## Modelos
 
-- **`LiveStatus` (`game_sessions`):** `{ isPlaying: boolean, game: { id, title, steamAppId, coverUrl?, sessionStartedAt?, sessionMinutes? } | null }`.
+- **`LiveStatus` (`game_sessions`):** `{ isPlaying: boolean, game: { id, title, steamAppId, coverUrl?, sessionStartedAt?, sessionMinutes? } | null, debounceStatus: { inGracePeriod: boolean, gracePeriodRemainingSeconds: number } }`.
 - **`SyncReport`:** Estadísticas agregadas por entidad (`games`, `movies`, `timestamp`) para sincronización bidireccional Notion ⇄ SQLite/Steam.
 - **`SSEEvent`:** Eventos `text/event-stream` emitidos a todos los clientes registrados en `clients` (`connected`, `catalog_updated`, `enrichment_progress`, `ping` cada 10s).
 
@@ -34,11 +34,15 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
       "coverUrl": "https://cdn.akamai.steamstatic.com/...",
       "sessionStartedAt": "2026-10-25T14:15:00.000Z",
       "sessionMinutes": 48
+    },
+    "debounceStatus": {
+      "inGracePeriod": false,
+      "gracePeriodRemainingSeconds": 0
     }
   }
 }
 ```
-*(Sin juego activo: `{ "isPlaying": false, "game": null }`.)*
+*(Sin juego activo: `{ "isPlaying": false, "game": null, "debounceStatus": { "inGracePeriod": false, "gracePeriodRemainingSeconds": 0 } }`.)*
 
 ### POST /api/live/check
 
@@ -53,6 +57,10 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
       "id": "cuid_game_1",
       "title": "Cyberpunk 2077",
       "steamAppId": 1091500
+    },
+    "debounceStatus": {
+      "inGracePeriod": false,
+      "gracePeriodRemainingSeconds": 0
     }
   }
 }
@@ -129,6 +137,7 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 }
 ```
 - **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "..." } }`).
+- **Respuesta `200 OK` sin credenciales Notion configuradas:** `{ "success": true, "skipped": true, "message": "Sincronización omitida: Notion no está configurado.", "data": { "games": {}, "movies": {}, "timestamp": "..." } }`.
 
 ### GET /api/events
 

@@ -76,23 +76,34 @@ func indexNotionPages(pages []ports.NotionPageDelta) notionIndex {
 	return idx
 }
 
+func steamIDCompatible(appID int, p ports.NotionPageDelta) bool {
+	if appID <= 0 {
+		return true
+	}
+	sid := extractNumber(p.Properties, steamIDAliases...)
+	return sid == nil || int(*sid) <= 0 || int(*sid) == appID
+}
+
 func (idx notionIndex) match(appID int, clean, localPageID string) *ports.NotionPageDelta {
 	if appID > 0 {
 		if p, ok := idx.bySteam[appID]; ok {
 			return &p
 		}
 	}
-	if p, ok := idx.byTitle[clean]; ok {
+	if p, ok := idx.byTitle[clean]; ok && steamIDCompatible(appID, p) {
 		return &p
 	}
 	wantSeq := extractSequenceTokens(clean)
-	bestRatio := 0.9
+	bestRatio := 0.0
 	var matched *ports.NotionPageDelta
 	for i := range idx.all {
+		if !steamIDCompatible(appID, idx.all[i].page) {
+			continue
+		}
 		if !slices.Equal(wantSeq, idx.all[i].seqTok) {
 			continue
 		}
-		if r := domain.ComputeSimilarityRatio(clean, idx.all[i].clean); r >= bestRatio {
+		if r := domain.ComputeSimilarityRatio(clean, idx.all[i].clean); r >= 0.9 && r > bestRatio {
 			bestRatio = r
 			matched = &idx.all[i].page
 		}

@@ -19,15 +19,19 @@ func TestCoverCache_SSRFAndValidation(t *testing.T) {
 
 	// 1. SSRF blocks loopback, RFC1918, metadata link-local, unspecified, multicast, IPv6 loopback/link-local
 	blocked := []string{
+		"http://example.com/plain.png",
 		"http://127.0.0.1/secret.png",
 		"http://[::1]/secret.png",
-		"http://10.0.0.1/internal.png",
-		"http://172.16.0.5/internal.png",
-		"http://192.168.1.1/router.png",
-		"http://169.254.169.254/latest/meta-data/",
-		"http://[fe80::1]/meta.png",
-		"http://0.0.0.0/local.png",
-		"http://224.0.0.1/multi.png",
+		"https://10.0.0.1/internal.png",
+		"https://172.16.0.5/internal.png",
+		"https://192.168.1.1/router.png",
+		"https://100.64.0.1/cgnat.png",
+		"https://198.18.0.1/bench.png",
+		"https://255.255.255.255/bcast.png",
+		"https://169.254.169.254/latest/meta-data/",
+		"https://[fe80::1]/meta.png",
+		"https://0.0.0.0/local.png",
+		"https://224.0.0.1/multi.png",
 		"file:///etc/passwd",
 	}
 	for _, u := range blocked {
@@ -46,9 +50,13 @@ func TestCoverCache_SSRFAndValidation(t *testing.T) {
 	if _, err := safeClient.Do(req); err == nil {
 		t.Fatal("expected DialContext SSRF block on loopback")
 	}
-	redirReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1/secret.png", nil)
+	redirReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://10.0.0.1/secret.png", nil)
 	if err := safeClient.CheckRedirect(redirReq, []*http.Request{req}); err == nil {
-		t.Fatal("expected CheckRedirect SSRF block on loopback")
+		t.Fatal("expected CheckRedirect SSRF block on private IP")
+	}
+	plainRedirReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://example.com/secret.png", nil)
+	if err := safeClient.CheckRedirect(plainRedirReq, []*http.Request{req}); err == nil {
+		t.Fatal("expected CheckRedirect block on plain HTTP")
 	}
 
 	// 2. Content validation: reject non-image, SVG inline, and >10 MiB payloads

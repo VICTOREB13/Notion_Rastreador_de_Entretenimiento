@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"strings"
@@ -35,14 +37,24 @@ func (s *SteamPushService) SyncGameToNotion(ctx context.Context, gameID string) 
 	if local.SteamAppID != nil {
 		appID = *local.SteamAppID
 	}
-	upd := buildUpdatePayload(ctx, *page, ports.SteamOwnedGame{AppID: appID, Name: local.Title}, local.PlaytimeForever, local.Status, s.hltb, s.rawg, s.wiki)
+	return s.updateMatchedGame(ctx, *page, local, appID)
+}
+
+func (s *SteamPushService) updateMatchedGame(ctx context.Context, page ports.NotionPageDelta, local *domain.Game, appID int) (bool, error) {
+	upd := buildUpdatePayload(ctx, page, ports.SteamOwnedGame{AppID: appID, Name: local.Title}, local.PlaytimeForever, local.Status, s.hltb, s.rawg, s.wiki)
 	pendingFalse := false
+	resolvedTitle := extractTitle(page.Properties)
+	if resolvedTitle == "" {
+		resolvedTitle = local.Title
+	}
 	if !upd.needsUpdate {
-		if local.PendingPush {
+		if local.PendingPush || local.NotionPageID != page.ID {
 			editedAt := parseNotionEditedTime(page.LastEditedTime)
 			_, _ = s.games.Upsert(ctx, ports.GameUpsert{
-				NotionPageID: page.ID, Title: local.Title, CleanTitle: local.CleanTitle,
-				PendingPush: &pendingFalse, LastSyncAt: editedAt,
+				NotionPageID: page.ID, Title: resolvedTitle, CleanTitle: domain.CleanGameTitle(resolvedTitle),
+				SteamAppID: local.SteamAppID, PlaytimeForever: math.Max(local.PlaytimeForever, upd.notionHours), HasPlaytime: true,
+				PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+				Status: upd.status, Platform: local.Platform, PendingPush: &pendingFalse, LastSyncAt: editedAt,
 			})
 		}
 		return false, nil
@@ -53,20 +65,16 @@ func (s *SteamPushService) SyncGameToNotion(ctx context.Context, gameID string) 
 		return false, err
 	}
 	var editedAt *time.Time
-	resolvedTitle := extractTitle(page.Properties)
 	if updatedPage != nil {
 		editedAt = parseNotionEditedTime(updatedPage.LastEditedTime)
 		if t := extractTitle(updatedPage.Properties); t != "" {
 			resolvedTitle = t
 		}
 	}
-	if resolvedTitle == "" {
-		resolvedTitle = local.Title
-	}
 	_, _ = s.games.Upsert(ctx, ports.GameUpsert{
 		NotionPageID: page.ID, Title: resolvedTitle, CleanTitle: domain.CleanGameTitle(resolvedTitle),
-		SteamAppID: local.SteamAppID, PlaytimeForever: math.Max(local.PlaytimeForever, upd.roundedHours), HasPlaytime: true,
-		PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+		SteamAppID: local.SteamAppID, PlaytimeForever: math.Max(local.PlaytimeForever, upd.notionHours), HasPlaytime: true,
+		PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
 		Status: upd.status, Platform: local.Platform, PendingPush: &pendingFalse, LastSyncAt: editedAt,
 	})
 	s.broadcaster.Publish("catalog_updated", map[string]any{"type": "games", "updated": 1, "created": 0})
@@ -78,6 +86,16 @@ func (s *SteamPushService) createLocalGameInNotion(ctx context.Context, local *d
 	if local.SteamAppID != nil {
 		appID = *local.SteamAppID
 	}
+	// Consultar Notion antes de crear para evitar duplicados si la página ya existe o tras timeout previo.
+	pages, err := s.notion.FetchAllPages(ctx, s.gamesDBID)
+	if err != nil {
+		_ = s.games.SetPendingPush(ctx, local.ID, true)
+		return false, err
+	}
+	if matched := indexNotionPages(pages).match(appID, domain.CleanGameTitle(local.Title), ""); matched != nil {
+		return s.updateMatchedGame(ctx, *matched, local, appID)
+	}
+
 	g := ports.SteamOwnedGame{AppID: appID, Name: local.Title, PlaytimeMinutes: int(math.Round(local.PlaytimeForever * 60))}
 	var rawgMatch *ports.RawgGameMatch
 	if s.rawg != nil {
@@ -97,30 +115,41 @@ func (s *SteamPushService) createLocalGameInNotion(ctx context.Context, local *d
 		_ = s.games.SetPendingPush(ctx, local.ID, true)
 		return false, err
 	}
-	newID := ""
-	var editedAt *time.Time
-	if created != nil {
-		newID = created.ID
-		editedAt = parseNotionEditedTime(created.LastEditedTime)
-	}
-	if newID == "" {
+	if created == nil || created.ID == "" {
 		_ = s.games.SetPendingPush(ctx, local.ID, true)
-		return false, nil
+		return false, fmt.Errorf("notion createPage returned empty page ID")
+	}
+	var coverPtr, linkPtr, genresPtr *string
+	if rawgMatch != nil {
+		if rawgMatch.BackgroundImage != "" {
+			c := rawgMatch.BackgroundImage
+			coverPtr = &c
+		}
+		if len(rawgMatch.Genres) > 0 {
+			b, _ := json.Marshal(rawgMatch.Genres)
+			gs := string(b)
+			genresPtr = &gs
+		}
+	}
+	if wikiURL != "" {
+		l := wikiURL
+		linkPtr = &l
 	}
 	pendingFalse := false
 	_, _ = s.games.Upsert(ctx, ports.GameUpsert{
-		NotionPageID: newID, Title: local.Title, CleanTitle: domain.CleanGameTitle(local.Title),
+		NotionPageID: created.ID, Title: local.Title, CleanTitle: domain.CleanGameTitle(local.Title),
 		SteamAppID: local.SteamAppID, PlaytimeForever: rounded, HasPlaytime: true,
 		PlaytimeNotion: rounded, HasPlaytimeNotion: true,
 		HltbMain: hltbEst.MainHours, HltbCompletionist: hltbEst.CompletionistHours,
-		Status: status, Platform: local.Platform, PendingPush: &pendingFalse, LastSyncAt: editedAt,
+		CoverURL: coverPtr, Genres: genresPtr, Link: linkPtr,
+		Status: status, Platform: local.Platform, PendingPush: &pendingFalse, LastSyncAt: parseNotionEditedTime(created.LastEditedTime),
 	})
 	s.broadcaster.Publish("catalog_updated", map[string]any{"type": "games", "updated": 0, "created": 1})
 	return true, nil
 }
 
-func (s *SteamPushService) retryPending(ctx context.Context) map[string]bool {
-	pushed := make(map[string]bool)
+func (s *SteamPushService) retryPending(ctx context.Context) map[string]time.Time {
+	pushed := make(map[string]time.Time)
 	if s.gamesDBID == "" || s.notion == nil {
 		return pushed
 	}
@@ -136,8 +165,8 @@ func (s *SteamPushService) retryPending(ctx context.Context) map[string]bool {
 			slog.Warn("steam_pending_push_retry_failed", "gameId", all[i].ID, "error", err)
 			continue
 		}
-		if refreshed, err := s.games.FindByID(ctx, all[i].ID); err == nil && refreshed != nil && !refreshed.PendingPush {
-			pushed[refreshed.NotionPageID] = true
+		if refreshed, err := s.games.FindByID(ctx, all[i].ID); err == nil && refreshed != nil && !refreshed.PendingPush && refreshed.LastSyncAt != nil && !refreshed.LastSyncAt.IsZero() {
+			pushed[refreshed.NotionPageID] = *refreshed.LastSyncAt
 		}
 	}
 	return pushed

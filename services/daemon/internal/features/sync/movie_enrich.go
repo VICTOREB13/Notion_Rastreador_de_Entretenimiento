@@ -100,10 +100,7 @@ func (s *MovieMetadataService) enrichSingleMovie(ctx context.Context, page ports
 		icon = map[string]any{"type": "external", "external": map[string]any{"url": tmdbData.PosterPath}}
 	}
 	if missOverview && tmdbData != nil && tmdbData.Overview != "" {
-		ov := tmdbData.Overview
-		if len(ov) > 1900 {
-			ov = ov[:1900]
-		}
+		ov := truncateRunes(tmdbData.Overview, 1900)
 		payload[firstKey(page.Properties, movieOverviewAliases...)] = map[string]any{
 			"rich_text": []map[string]any{{"text": map[string]any{"content": ov}}},
 		}
@@ -163,8 +160,12 @@ func (s *MovieMetadataService) enrichSingleMovie(ctx context.Context, page ports
 		v := int(*n)
 		cYear = &v
 	}
-	cleanTitle := domain.CleanMovieTitle(cTitle, cYear)
 	existing, _ := s.movies.FindByNotionPageID(ctx, page.ID)
+	effectiveYear := cYear
+	if effectiveYear == nil && existing != nil {
+		effectiveYear = existing.Year
+	}
+	cleanTitle := domain.CleanMovieTitle(cTitle, effectiveYear)
 	var tmdbID *int
 	if tmdbData != nil && tmdbData.ID > 0 {
 		id := tmdbData.ID
@@ -195,7 +196,15 @@ func (s *MovieMetadataService) enrichSingleMovie(ctx context.Context, page ports
 	_, err = s.movies.Upsert(ctx, ports.MovieUpsert{
 		NotionPageID: page.ID, Title: saveTitle, CleanTitle: cleanTitle,
 		TmdbID: tmdbID, PosterURL: posterPtr, Overview: ovPtr, Genres: genresPtr, WikiURL: wikiPtr,
-		Status: status, Year: cYear, LastSyncAt: lastSync,
+		Status: status, Year: effectiveYear, LastSyncAt: lastSync,
 	})
 	return err
+}
+
+func truncateRunes(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
 }

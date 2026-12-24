@@ -81,11 +81,6 @@ func (h *Handler) SyncNotion(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	totalChanges := gameStats.Updated + gameStats.Created + gameStats.Deleted +
-		movieStats.Updated + movieStats.Created + movieStats.Deleted
-	if totalChanges > 0 {
-		h.broadcaster.Publish("catalog_updated", map[string]any{"source": "notion_sync", "games": gameStats, "movies": movieStats})
-	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"message": "Sincronización Notion ➔ App completada con éxito.",

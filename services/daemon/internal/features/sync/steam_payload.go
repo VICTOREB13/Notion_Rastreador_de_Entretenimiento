@@ -16,6 +16,7 @@ type updatePayload struct {
 	icon         map[string]any
 	needsUpdate  bool
 	roundedHours float64
+	notionHours  float64
 	hltbMain     *float64
 	status       string
 }
@@ -42,16 +43,19 @@ func buildUpdatePayload(
 	generosKey := firstKey(props, genreAliases...)
 	linkKey := firstKey(props, linkAliases...)
 
-	res := updatePayload{
-		props:        make(map[string]any),
-		roundedHours: math.Round(hours*10) / 10,
-		status:       extractSelect(props, "", statusAliases...),
-	}
 	oldHours := 0.0
 	if n := extractNumber(props, playtimeAliases...); n != nil {
-		oldHours = *n
+		oldHours = math.Round(*n*10) / 10
 	}
-	if res.roundedHours != math.Round(oldHours*10)/10 {
+	rounded := math.Round(hours*10) / 10
+	res := updatePayload{
+		props:        make(map[string]any),
+		roundedHours: rounded,
+		notionHours:  math.Max(rounded, oldHours),
+		status:       extractSelect(props, "", statusAliases...),
+	}
+	// En push Steam -> Notion solo subir horas; nunca bajar horas manuales mayores en Notion.
+	if res.roundedHours > oldHours {
 		res.props[horasKey] = map[string]any{"number": res.roundedHours}
 		res.needsUpdate = true
 	}

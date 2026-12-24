@@ -83,15 +83,36 @@ func NewSafeHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
-func validateSchemeAndHost(u *url.URL, checkIP bool) error {
-	if u == nil || (u.Scheme != "http" && u.Scheme != "https") {
+var disallowedCIDRs = mustParseCIDRs("100.64.0.0/10", "198.18.0.0/15")
+
+func mustParseCIDRs(cidrs ...string) []*net.IPNet {
+	out := make([]*net.IPNet, 0, len(cidrs))
+	for _, raw := range cidrs {
+		_, n, err := net.ParseCIDR(raw)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func validateSchemeAndHost(u *url.URL, strict bool) error {
+	if u == nil {
+		return errors.New("URL de portada inválida")
+	}
+	if strict {
+		if u.Scheme != "https" {
+			return errors.New("esquema de portada bloqueado: se requiere HTTPS")
+		}
+	} else if u.Scheme != "http" && u.Scheme != "https" {
 		return errors.New("URL de portada inválida")
 	}
 	host := u.Hostname()
 	if host == "" {
 		return errors.New("host de portada vacío")
 	}
-	if checkIP {
+	if strict {
 		if ip := net.ParseIP(host); ip != nil && isDisallowedIP(ip) {
 			return errors.New("IP de portada bloqueada por política SSRF")
 		}
@@ -105,6 +126,14 @@ func isDisallowedIP(ip net.IP) bool {
 	}
 	if ip4 := ip.To4(); ip4 != nil {
 		ip = ip4
+		if ip.Equal(net.IPv4bcast) {
+			return true
+		}
+	}
+	for _, n := range disallowedCIDRs {
+		if n.Contains(ip) {
+			return true
+		}
 	}
 	return ip.IsLoopback() ||
 		ip.IsPrivate() ||

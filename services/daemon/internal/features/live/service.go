@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -129,7 +130,9 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 				s.maybeTouchSession(ctx, active, now)
 				return s.GetStatus(ctx)
 			}
-			_ = s.CloseActiveSession(ctx, active, now)
+			if err := s.CloseActiveSession(ctx, active, now); err != nil {
+				slog.Warn("live_close_session_failed", "sessionId", active.ID, "reason", "game_switch", "error", err)
+			}
 			s.broadcaster.Publish("live_status_updated", map[string]any{"isPlaying": false, "game": nil})
 			s.broadcaster.Publish("catalog_updated", map[string]any{"source": "steam_live", "action": "session_closed"})
 		}
@@ -211,9 +214,15 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 		if lastActive.IsZero() {
 			lastActive = active.StartedAt
 		}
-		if s.candidateDisconnect == nil && now.Sub(lastActive) > s.gracePeriod*2 {
+		staleThreshold := s.gracePeriod * 2
+		if min := s.touchInterval + s.gracePeriod; min > staleThreshold {
+			staleThreshold = min
+		}
+		if s.candidateDisconnect == nil && now.Sub(lastActive) > staleThreshold {
 			s.mu.Unlock()
-			_ = s.CloseActiveSession(ctx, active, lastActive)
+			if err := s.CloseActiveSession(ctx, active, lastActive); err != nil {
+				slog.Warn("live_close_session_failed", "sessionId", active.ID, "reason", "stale_recovery", "error", err)
+			}
 			s.broadcaster.Publish("live_status_updated", map[string]any{"isPlaying": false, "game": nil})
 			s.broadcaster.Publish("catalog_updated", map[string]any{"source": "steam_live", "action": "session_closed"})
 			return s.GetStatus(ctx)
@@ -226,7 +235,9 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 			end := *s.candidateDisconnect
 			s.candidateDisconnect = nil
 			s.mu.Unlock()
-			_ = s.CloseActiveSession(ctx, active, end)
+			if err := s.CloseActiveSession(ctx, active, end); err != nil {
+				slog.Warn("live_close_session_failed", "sessionId", active.ID, "reason", "grace_expired", "error", err)
+			}
 			s.broadcaster.Publish("live_status_updated", map[string]any{"isPlaying": false, "game": nil})
 			s.broadcaster.Publish("catalog_updated", map[string]any{"source": "steam_live", "action": "session_closed"})
 		} else {

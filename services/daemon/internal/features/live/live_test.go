@@ -121,3 +121,32 @@ func TestLive_StartGracePeriodCloseAndTouchThrottle(t *testing.T) {
 		t.Fatalf("expected session closed after grace period, got %+v", st)
 	}
 }
+
+func TestLive_StaleThresholdRespectsTouchInterval(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:" + filepath.Join(t.TempDir(), "live-stale.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	appID := 1245620
+	steam := &fakeSteam{summary: ports.SteamPlayerSummary{IsPlaying: true, GameID: &appID, GameExtraInfo: "Elden Ring"}}
+	now := time.Now().UTC()
+	svc := NewService(steam, sqlite.NewSessionRepo(db), sqlite.NewDailyPlaytimeRepo(db), sqlite.NewGameRepo(db), nil, "7656", 60*time.Second, nil)
+	svc.now = func() time.Time { return now }
+
+	if st, err := svc.Check(ctx); err != nil || !st.IsPlaying {
+		t.Fatalf("expected playing session started, got %+v err=%v", st, err)
+	}
+	// Tras 4m30s (mayor a gracePeriod*2=2m pero menor a touchInterval+gracePeriod=6m),
+	// una sola pérdida de señal debe entrar en grace period y NO truncar como stale.
+	now = now.Add(4*time.Minute + 30*time.Second)
+	steam.summary = ports.SteamPlayerSummary{IsPlaying: false}
+	st, err := svc.Check(ctx)
+	if err != nil || !st.IsPlaying || !st.DebounceStatus.InGracePeriod {
+		t.Fatalf("expected grace period instead of stale close at 4m30s, got %+v err=%v", st, err)
+	}
+}

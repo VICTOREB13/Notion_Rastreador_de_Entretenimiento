@@ -67,10 +67,6 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 		}
 		return &m, nil
 	}
-	sameOrReplaceable := func(existingID, incomingID string) bool {
-		return existingID == "" || incomingID == "" || existingID == incomingID
-	}
-
 	var existing *domain.Movie
 	if in.NotionPageID != "" {
 		existing, err = findTx(`"notionPageId"=?`, in.NotionPageID)
@@ -79,21 +75,23 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 		}
 	}
 	if existing == nil && in.TmdbID != nil {
-		cand, cerr := findTx(`"tmdbId"=?`, *in.TmdbID)
-		if cerr != nil {
-			return nil, cerr
+		if in.NotionPageID != "" {
+			existing, err = findTx(`"tmdbId"=? AND "notionPageId"=''`, *in.TmdbID)
+		} else {
+			existing, err = findTx(`"tmdbId"=?`, *in.TmdbID)
 		}
-		if cand != nil && sameOrReplaceable(cand.NotionPageID, in.NotionPageID) {
-			existing = cand
+		if err != nil {
+			return nil, err
 		}
 	}
 	if existing == nil && clean != "" {
-		cand, cerr := findTx(`"cleanTitle"=?`, clean)
-		if cerr != nil {
-			return nil, cerr
+		if in.NotionPageID != "" {
+			existing, err = findTx(`"cleanTitle"=? AND "notionPageId"=''`, clean)
+		} else {
+			existing, err = findTx(`"cleanTitle"=?`, clean)
 		}
-		if cand != nil && sameOrReplaceable(cand.NotionPageID, in.NotionPageID) {
-			existing = cand
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -129,7 +127,7 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 		title = in.Title
 	}
 	pageID := existing.NotionPageID
-	if in.NotionPageID != "" {
+	if in.NotionPageID != "" && existing.NotionPageID == "" {
 		pageID = in.NotionPageID
 	}
 	pending := existing.PendingPush

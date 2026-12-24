@@ -101,19 +101,26 @@ func (s *NotionSyncService) syncSingleMoviePage(ctx context.Context, page ports.
 	rating := extractRating(page.Properties, ratingAliases...)
 	summary := extractSummary(page.Properties, reviewAliases...)
 
+	blocksFetched := false
 	if summary == nil && (existing == nil || editedChanged || forceFullSync) {
 		blocks, berr := s.notion.FetchPageBlocks(ctx, page.ID)
 		if berr != nil {
+			stats.Errors++
 			slog.Warn("notion_fetch_blocks_failed", "entity", "movies", "pageId", page.ID, "error", berr)
 		} else {
+			blocksFetched = true
 			stats.BlocksRead += len(blocks)
 			summary = formatBlocksText(blocks)
 		}
 	}
+	finalSummary := summary
+	if summary == nil && existing != nil && !blocksFetched {
+		finalSummary = existing.Summary
+	}
 
 	incoming := movieIncoming{
 		title: title, status: status, year: year, rating: rating, posterURL: posterPtr,
-		overview: overview, wikiURL: wiki, completionDate: compDate, summary: summary, genres: genres,
+		overview: overview, wikiURL: wiki, completionDate: compDate, summary: finalSummary, genres: genres,
 	}
 	diff := existing == nil || hasMovieDiff(existing, incoming)
 	if existing != nil && !diff && !coverNeedsRefresh {
@@ -126,7 +133,7 @@ func (s *NotionSyncService) syncSingleMoviePage(ctx context.Context, page ports.
 		PosterURL: posterPtr, CoverExpiryAt: coverRef.ExpiryAt,
 		Overview: overview, Genres: &genresJSON, WikiURL: wiki,
 		Status: status, Year: year, CompletionDate: compDate,
-		Rating: rating, HasRating: true, Summary: summary,
+		Rating: rating, HasRating: true, Summary: finalSummary,
 		LastSyncAt: &editedAt, AuthoritativeReplace: true,
 	})
 	if err != nil {

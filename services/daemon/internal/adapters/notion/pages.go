@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
@@ -36,7 +37,7 @@ func (c *Client) resolvePageToDatabase(ctx context.Context, pageID, nameHint str
 	for page := 0; page < maxBlockPages; page++ {
 		endpoint := c.baseURL + "/blocks/" + pageID + "/children?page_size=100"
 		if cursor != "" {
-			endpoint += "&start_cursor=" + cursor
+			endpoint += "&start_cursor=" + url.QueryEscape(cursor)
 		}
 		res, err := c.doWithRetry(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
@@ -116,7 +117,7 @@ func (c *Client) FetchPageBlocks(ctx context.Context, pageID string) ([]ports.No
 	for page := 0; page < maxBlockPages; page++ {
 		endpoint := c.baseURL + "/blocks/" + cleanID + "/children?page_size=100"
 		if cursor != "" {
-			endpoint += "&start_cursor=" + cursor
+			endpoint += "&start_cursor=" + url.QueryEscape(cursor)
 		}
 		res, err := c.doWithRetry(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {

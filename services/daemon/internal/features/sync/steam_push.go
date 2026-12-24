@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"strings"
@@ -70,7 +71,10 @@ func (s *SteamPushService) executeFull(ctx context.Context) (SteamPushStats, err
 	idx := indexNotionPages(pages)
 	var steamGames []ports.SteamOwnedGame
 	if s.steam != nil && s.steamUserID != "" {
-		steamGames, _ = s.steam.GetCombinedGames(ctx, s.steamUserID)
+		steamGames, err = s.steam.GetCombinedGames(ctx, s.steamUserID)
+		if err != nil {
+			slog.Warn("steam_get_combined_games_failed", "error", err)
+		}
 	}
 	stats.ScannedSteam = len(steamGames)
 	processed := make(map[string]bool)
@@ -114,8 +118,8 @@ func (s *SteamPushService) executeFull(ctx context.Context) (SteamPushStats, err
 				}
 				_, _ = s.games.Upsert(ctx, ports.GameUpsert{
 					NotionPageID: matched.ID, Title: title, CleanTitle: domain.CleanGameTitle(title),
-					SteamAppID: sid, PlaytimeForever: upd.roundedHours, HasPlaytime: true,
-					PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+					SteamAppID: sid, PlaytimeForever: math.Max(hours, upd.notionHours), HasPlaytime: true,
+					PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
 					Status: upd.status, Platform: "PC", PendingPush: &pendingFalse, LastSyncAt: editedAt,
 				})
 			} else {
@@ -143,15 +147,16 @@ func (s *SteamPushService) executeFull(ctx context.Context) (SteamPushStats, err
 			}
 			return err
 		}
-		stats.CreatedNotion++
-		var editedAt *time.Time
-		newID := ""
-		lastEditedRaw := ""
-		if created != nil {
-			newID = created.ID
-			lastEditedRaw = created.LastEditedTime
-			editedAt = parseNotionEditedTime(created.LastEditedTime)
+		if created == nil || created.ID == "" {
+			if local != nil {
+				_ = s.games.SetPendingPush(ctx, local.ID, true)
+			}
+			return fmt.Errorf("notion createPage returned empty page ID")
 		}
+		stats.CreatedNotion++
+		newID := created.ID
+		lastEditedRaw := created.LastEditedTime
+		editedAt := parseNotionEditedTime(created.LastEditedTime)
 		var sid *int
 		if g.AppID > 0 {
 			v := g.AppID

@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -96,6 +97,11 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if targetURL == "" {
+		if cached != nil {
+			slog.Warn("media_cover_stale_fallback", "entity", canonicalEntity, "id", resolvedID, "reason", "empty_remote_url")
+			writeImage(w, cached)
+			return
+		}
 		httpx.WriteError(w, http.StatusNotFound, "Portada no disponible.")
 		return
 	}
@@ -110,6 +116,11 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err != nil {
+			if cached != nil {
+				slog.Warn("media_cover_stale_fallback", "entity", canonicalEntity, "id", resolvedID, "error", err)
+				writeImage(w, cached)
+				return
+			}
 			httpx.WriteError(w, http.StatusBadGateway, "No se pudo descargar la portada remota.")
 			return
 		}

@@ -71,7 +71,9 @@ type gameIncoming struct {
 	steamAppID                 *int
 	hltbMain, hltbComp, rating *float64
 	coverURL, link, startDate  *string
-	completionDate, summary    *string
+	completionDate             *string
+	userNotes, personalSummary *string
+	summary                    *string
 	genres                     []string
 }
 
@@ -92,8 +94,8 @@ func hasGameDiff(ex *domain.Game, in gameIncoming) bool {
 		!eqOptStr(ex.StartDate, in.startDate) ||
 		!eqOptStr(ex.CompletedAt, in.completionDate) ||
 		!eqOptStr(ex.CompletionDate, in.completionDate) ||
-		!eqOptStr(ex.UserNotes, in.summary) ||
-		!eqOptStr(ex.PersonalSummary, in.summary) ||
+		!eqOptStr(ex.UserNotes, in.userNotes) ||
+		!eqOptStr(ex.PersonalSummary, in.personalSummary) ||
 		!eqOptStr(ex.Summary, in.summary) {
 		return true
 	}

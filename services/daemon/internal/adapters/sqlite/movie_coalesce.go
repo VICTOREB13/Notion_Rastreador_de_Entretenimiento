@@ -27,6 +27,10 @@ func coalesceMovieDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.M
 	if err != nil {
 		return err
 	}
+	effectiveID := existing.NotionPageID
+	if in.NotionPageID != "" && existing.NotionPageID == "" {
+		effectiveID = in.NotionPageID
+	}
 	var dups []domain.Movie
 	for rows.Next() {
 		d, err := scanMovie(rows)
@@ -34,7 +38,10 @@ func coalesceMovieDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.M
 			rows.Close()
 			return err
 		}
-		if existing.NotionPageID != "" && d.NotionPageID != "" && existing.NotionPageID != d.NotionPageID {
+		if d.NotionPageID != "" && effectiveID == "" {
+			continue
+		}
+		if effectiveID != "" && d.NotionPageID != "" && effectiveID != d.NotionPageID {
 			continue
 		}
 		dups = append(dups, d)

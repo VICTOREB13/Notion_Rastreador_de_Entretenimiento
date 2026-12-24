@@ -155,3 +155,52 @@ func TestMedia_RefreshesExpiredSignedURLIgnoringLastSyncAt(t *testing.T) {
 		t.Fatalf("expected SQLite cover cache metadata updated, got %+v", updated)
 	}
 }
+
+func TestMedia_StaleIfErrorServesCachedCover(t *testing.T) {
+	png := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d}
+	failUpstream := false
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failUpstream {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	defer upstream.Close()
+
+	ctx := context.Background()
+	tmp := t.TempDir()
+	db, err := sqlite.Open("file:" + filepath.Join(tmp, "media-stale.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	games := sqlite.NewGameRepo(db)
+	coverURL := upstream.URL + "/stale.png"
+	g, err := games.Upsert(ctx, ports.GameUpsert{NotionPageID: "pg-stale", Title: "Tunic", CoverURL: &coverURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := mediaadapter.NewLocalCoverCache(filepath.Join(tmp, "covers"), upstream.Client())
+	if _, err := cache.FetchAndStore(ctx, "games", g.ID, coverURL); err != nil {
+		t.Fatal(err)
+	}
+	expiredAt := time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)
+	if err := games.UpdateCoverCache(ctx, g.ID, &coverURL, nil, &expiredAt); err != nil {
+		t.Fatal(err)
+	}
+	failUpstream = true
+	fn := &fakeCoverNotion{page: nil}
+	mux := http.NewServeMux()
+	NewHandler(games, sqlite.NewMovieRepo(db), fn, cache).RegisterRoutes(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/media/notion/game/"+g.ID, nil))
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), png) {
+		t.Fatalf("expected stale-if-error 200 with cached bytes, got code=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

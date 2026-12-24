@@ -22,11 +22,11 @@ func scanSessionWithGame(s scanner) (domain.GameSession, error) {
 	var endedAt any
 	var isLive int
 	var sessStarted, sessCreated, sessUpdated any
-	var coverURL sql.NullString
+	var coverURL, coverExpiry, coverLocal sql.NullString
 	err := s.Scan(
 		&sess.ID, &sess.GameID, &sessSteam, &sessStarted, &endedAt,
 		&sess.DurationMinutes, &isLive, &sessCreated, &sessUpdated,
-		&g.ID, &g.Title, &gameSteam, &coverURL, &g.Status, &g.PlaytimeForever, &g.NotionPageID,
+		&g.ID, &g.Title, &gameSteam, &coverURL, &coverExpiry, &coverLocal, &g.Status, &g.PlaytimeForever, &g.NotionPageID,
 	)
 	if err != nil {
 		return sess, err
@@ -39,13 +39,15 @@ func scanSessionWithGame(s scanner) (domain.GameSession, error) {
 	sess.UpdatedAt = scanTime(sessUpdated)
 	g.SteamAppID = nullIntPtr(gameSteam)
 	g.CoverURL = nullStrPtr(coverURL)
+	g.CoverExpiryAt = nullStrPtr(coverExpiry)
+	g.CoverLocalPath = nullStrPtr(coverLocal)
 	sess.Game = &g
 	return sess, nil
 }
 
 const sessionJoinSelect = `SELECT s."id", s."gameId", s."steamAppId", s."startedAt", s."endedAt",
 	s."durationMinutes", s."isLive", s."createdAt", s."updatedAt",
-	g."id", g."title", g."steamAppId", g."coverUrl", g."status", g."playtimeForever", g."notionPageId"
+	g."id", g."title", g."steamAppId", g."coverUrl", g."coverExpiryAt", g."coverLocalPath", g."status", g."playtimeForever", g."notionPageId"
 	FROM "game_sessions" s INNER JOIN "games" g ON g."id" = s."gameId"`
 
 func (r *SessionRepo) FindActiveSession(ctx context.Context) (*domain.GameSession, error) {

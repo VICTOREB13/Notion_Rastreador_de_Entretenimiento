@@ -52,18 +52,25 @@ func findGameTx(ctx context.Context, tx *sql.Tx, in ports.GameUpsert, clean stri
 		}
 	}
 	if in.SteamAppID != nil {
-		if g, err := query(`"steamAppId" = ?`, *in.SteamAppID); err != nil {
-			return nil, err
-		} else if g != nil && sameOrReplaceableNotionID(g.NotionPageID, in.NotionPageID) {
-			return g, nil
+		if isRealNotionPageID(in.NotionPageID) {
+			if g, err := query(`"steamAppId" = ? AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, *in.SteamAppID); err != nil || g != nil {
+				return g, err
+			}
+		} else if g, err := query(`"steamAppId" = ?`, *in.SteamAppID); err != nil || g != nil {
+			return g, err
 		}
 	}
 	if clean != "" {
 		var g *domain.Game
 		var err error
-		if in.SteamAppID != nil {
+		switch {
+		case isRealNotionPageID(in.NotionPageID) && in.SteamAppID != nil:
+			g, err = query(`"cleanTitle" = ? AND ("steamAppId" IS NULL OR "steamAppId" = ?) AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, clean, *in.SteamAppID)
+		case isRealNotionPageID(in.NotionPageID):
+			g, err = query(`"cleanTitle" = ? AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, clean)
+		case in.SteamAppID != nil:
 			g, err = query(`"cleanTitle" = ? AND ("steamAppId" IS NULL OR "steamAppId" = ?)`, clean, *in.SteamAppID)
-		} else {
+		default:
 			g, err = query(`"cleanTitle" = ?`, clean)
 		}
 		if err != nil {
@@ -101,6 +108,10 @@ func coalesceGameDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.Ga
 	if err != nil {
 		return err
 	}
+	effectiveID := existing.NotionPageID
+	if in.NotionPageID != "" && (isRealNotionPageID(in.NotionPageID) || !isRealNotionPageID(existing.NotionPageID)) {
+		effectiveID = in.NotionPageID
+	}
 	var dups []domain.Game
 	for rows.Next() {
 		d, err := scanGame(rows)
@@ -108,7 +119,10 @@ func coalesceGameDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.Ga
 			rows.Close()
 			return err
 		}
-		if !sameOrReplaceableNotionID(existing.NotionPageID, d.NotionPageID) {
+		if isRealNotionPageID(d.NotionPageID) && !isRealNotionPageID(effectiveID) {
+			continue
+		}
+		if !sameOrReplaceableNotionID(effectiveID, d.NotionPageID) {
 			continue
 		}
 		dups = append(dups, d)

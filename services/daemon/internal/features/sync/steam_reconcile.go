@@ -32,7 +32,7 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 		local.PendingPush ||
 		(g.AppID > 0 && (local.SteamAppID == nil || *local.SteamAppID == 0)) ||
 		local.NotionPageID != matched.ID ||
-		math.Round(local.PlaytimeNotion*10) != math.Round(upd.roundedHours*10)
+		math.Round(local.PlaytimeNotion*10) != math.Round(upd.notionHours*10)
 	if !needsLocal {
 		return
 	}
@@ -48,7 +48,7 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	} else if local != nil {
 		sid = local.SteamAppID
 	}
-	pf := upd.roundedHours
+	pf := upd.notionHours
 	platform := "PC"
 	status := upd.status
 	if local != nil {
@@ -69,7 +69,7 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	_, _ = s.games.Upsert(ctx, ports.GameUpsert{
 		NotionPageID: matched.ID, Title: title, CleanTitle: domain.CleanGameTitle(title),
 		SteamAppID: sid, PlaytimeForever: pf, HasPlaytime: true,
-		PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+		PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
 		Status: status, Platform: platform, PendingPush: &pendingFalse, LastSyncAt: editedAt,
 	})
 }

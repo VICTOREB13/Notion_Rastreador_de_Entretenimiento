@@ -238,8 +238,5 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al sincronizar películas desde Notion.")
 		return
 	}
-	if stats.Updated+stats.Created+stats.Deleted > 0 {
-		h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "action": "sync", "stats": stats})
-	}
 	httpx.WriteSuccess(w, http.StatusOK, stats)
 }

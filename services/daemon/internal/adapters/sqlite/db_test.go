@@ -84,6 +84,41 @@ func TestSQLite_MigrateCoalesceStrictIdentityAndBackupMasking(t *testing.T) {
 	if err != nil || gOther.ID == g2.ID {
 		t.Fatalf("expected distinct Notion pages kept separate, got g2=%s gOther=%+v err=%v", g2.ID, gOther, err)
 	}
+	// Upsert con placeholder steam-auto-* nunca degrada page-distinct ni page-2.
+	_, err = games.Upsert(ctx, ports.GameUpsert{
+		NotionPageID: "steam-auto-999999", Title: "Cyberpunk 2077",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stillThere, _ := games.FindByNotionPageID(ctx, "page-distinct"); stillThere == nil {
+		t.Fatal("placeholder upsert must not overwrite active page-distinct notionPageId")
+	}
+	if stillP2, _ := games.FindByNotionPageID(ctx, "page-2"); stillP2 == nil || stillP2.Status != "Jugado" {
+		t.Fatalf("placeholder upsert must preserve active page-2 notionPageId and status, got %+v", stillP2)
+	}
+	// Placeholder steam-auto-* real preexistente promovido a page-real-1 NO fusiona ni borra page-distinct.
+	nowMs := time.Now().UTC().UnixMilli()
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO "games" ("id","notionPageId","title","cleanTitle","playtimeForever","playtimeNotion","genres","notionGenres","platform","status","createdAt","updatedAt") VALUES (?,?,?,?,0,0,'[]','[]','PC','Jugando',?,?)`,
+		"ph-1", "steam-auto-999999", "Cyberpunk 2077", "cyberpunk 2077", nowMs, nowMs); err != nil {
+		t.Fatal(err)
+	}
+	gPromoted, err := games.Upsert(ctx, ports.GameUpsert{
+		NotionPageID: "page-real-1", Title: "Cyberpunk 2077", Status: "Jugando",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gPromoted.ID != "ph-1" || gPromoted.NotionPageID != "page-real-1" {
+		t.Fatalf("expected placeholder promoted to page-real-1, got %+v", gPromoted)
+	}
+	if stillThere, _ := games.FindByNotionPageID(ctx, "page-distinct"); stillThere == nil {
+		t.Fatal("coalesceGameDuplicates must not delete active page-distinct when promoting placeholder to page-real-1")
+	}
+	if err := games.Delete(ctx, gPromoted.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := games.Delete(ctx, gOther.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +147,15 @@ func TestSQLite_MigrateCoalesceStrictIdentityAndBackupMasking(t *testing.T) {
 	m2, _ := movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "mv-2021", Title: "Dune", Year: &y2021, Status: "Por Ver"})
 	if m1 == nil || m2 == nil || m1.ID == m2.ID || m1.CleanTitle == m2.CleanTitle {
 		t.Fatalf("expected separate Dune remakes, got m1=%+v m2=%+v", m1, m2)
+	}
+	// Placeholder de película promovido a mv-real-a NO fusiona ni borra mv-2021.
+	_, _ = movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "", Title: "Dune", Year: &y2021, Status: "Por Ver"})
+	mProm, _ := movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "mv-real-a", Title: "Dune", Year: &y2021, Status: "Por Ver"})
+	if stillMv, _ := movies.FindByNotionPageID(ctx, "mv-2021"); stillMv == nil {
+		t.Fatal("coalesceMovieDuplicates must not delete active mv-2021 when promoting placeholder")
+	}
+	if mProm != nil && mProm.NotionPageID != "mv-2021" {
+		_ = movies.Delete(ctx, mProm.ID)
 	}
 
 	if _, err := daily.RecordPlaytime(ctx, "2026-12-24", g1.ID, 45); err != nil {

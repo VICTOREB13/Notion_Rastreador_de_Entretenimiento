@@ -77,7 +77,7 @@ func (s *NotionSyncService) SyncGames(ctx context.Context, forceFullSync bool) (
 	return s.syncGamesExcluding(ctx, forceFullSync, nil)
 }
 
-func (s *NotionSyncService) syncGamesExcluding(ctx context.Context, forceFullSync bool, skipPageIDs map[string]bool) (GameSyncStats, error) {
+func (s *NotionSyncService) syncGamesExcluding(ctx context.Context, forceFullSync bool, pushedEditedAt map[string]time.Time) (GameSyncStats, error) {
 	start := time.Now()
 	stats := GameSyncStats{}
 	if s.gamesDBID == "" || s.notion == nil {
@@ -95,8 +95,13 @@ func (s *NotionSyncService) syncGamesExcluding(ctx context.Context, forceFullSyn
 	}
 	now := time.Now().UTC()
 	for _, page := range pages {
-		if skipPageIDs != nil && skipPageIDs[page.ID] {
-			continue
+		// Omitir únicamente réplicas estrictamente anteriores a la confirmación reciente de UpdatePage.
+		if !forceFullSync && pushedEditedAt != nil {
+			if pushedAt, ok := pushedEditedAt[page.ID]; ok {
+				if pageEdit, perr := time.Parse(time.RFC3339Nano, page.LastEditedTime); perr == nil && pageEdit.Before(pushedAt) {
+					continue
+				}
+			}
 		}
 		if err := s.syncSingleGamePage(ctx, page, forceFullSync, now, &stats); err != nil {
 			stats.Errors++
@@ -185,21 +190,30 @@ func (s *NotionSyncService) syncSingleGamePage(ctx context.Context, page ports.N
 	summary := extractSummary(page.Properties, reviewAliases...)
 
 	// Leer cuerpo de página (blocks.children) solo si reseña vacía y (nueva || editedChanged || forceFullSync).
+	blocksFetched := false
 	if summary == nil && (existing == nil || editedChanged || forceFullSync) {
 		blocks, berr := s.notion.FetchPageBlocks(ctx, page.ID)
 		if berr != nil {
+			stats.Errors++
 			slog.Warn("notion_fetch_blocks_failed", "entity", "games", "pageId", page.ID, "error", berr)
 		} else {
+			blocksFetched = true
 			stats.BlocksRead += len(blocks)
 			summary = formatBlocksText(blocks)
 		}
+	}
+	userNotes, personalSummary, finalSummary := summary, summary, summary
+	if summary == nil && existing != nil && !blocksFetched {
+		userNotes = existing.UserNotes
+		personalSummary = existing.PersonalSummary
+		finalSummary = existing.Summary
 	}
 
 	incoming := gameIncoming{
 		title: title, platform: platform, status: status, playtimeNotion: playtimeNotion,
 		steamAppID: steamID, hltbMain: hltbMain, hltbComp: hltbComp, rating: rating,
 		coverURL: coverPtr, link: link, startDate: startDate, completionDate: compDate,
-		summary: summary, genres: genres,
+		userNotes: userNotes, personalSummary: personalSummary, summary: finalSummary, genres: genres,
 	}
 	diff := existing == nil || hasGameDiff(existing, incoming)
 	if existing != nil && !diff && !coverNeedsRefresh {
@@ -217,7 +231,7 @@ func (s *NotionSyncService) syncSingleGamePage(ctx context.Context, page ports.N
 		Link: link, Platform: platform, Status: status, StartDate: startDate,
 		CompletedAt: compDate, CompletionDate: compDate,
 		Rating: rating, HasRating: true,
-		UserNotes: summary, PersonalSummary: summary, Summary: summary,
+		UserNotes: userNotes, PersonalSummary: personalSummary, Summary: finalSummary,
 		LastSyncAt: &editedAt, AuthoritativeReplace: true,
 	})
 	if err != nil {

@@ -65,7 +65,7 @@ func resolveGameUpdate(existing *domain.Game, in ports.GameUpsert) gameUpdateSta
 		startDate:       existing.StartDate,
 		lastSync:        toNullMillis(existing.LastSyncAt),
 	}
-	if in.NotionPageID != "" {
+	if in.NotionPageID != "" && (isRealNotionPageID(in.NotionPageID) || !isRealNotionPageID(existing.NotionPageID)) {
 		st.pageID = in.NotionPageID
 	}
 	if in.Title != "" {

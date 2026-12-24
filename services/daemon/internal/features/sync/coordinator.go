@@ -2,12 +2,12 @@ package sync
 
 import (
 	"context"
-	gosync "sync"
+	"time"
 )
 
-// SyncCoordinator serializa con un único mutex global todas las lecturas/escrituras de reconciliación Notion-First.
+// SyncCoordinator serializa con un semáforo cancelable por contexto todas las operaciones de reconciliación Notion-First.
 type SyncCoordinator struct {
-	mu         gosync.Mutex
+	sem        chan struct{}
 	notionSync *NotionSyncService
 	steamPush  *SteamPushService
 	movieMeta  *MovieMetadataService
@@ -15,9 +15,22 @@ type SyncCoordinator struct {
 
 func NewCoordinator(ns *NotionSyncService, sp *SteamPushService, mm *MovieMetadataService) *SyncCoordinator {
 	return &SyncCoordinator{
+		sem:        make(chan struct{}, 1),
 		notionSync: ns,
 		steamPush:  sp,
 		movieMeta:  mm,
+	}
+}
+
+func (c *SyncCoordinator) acquire(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case c.sem <- struct{}{}:
+		return func() { <-c.sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 
@@ -26,21 +39,27 @@ func (c *SyncCoordinator) IsNotionConfigured() bool {
 }
 
 func (c *SyncCoordinator) SyncGames(ctx context.Context, forceFullSync bool) (GameSyncStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var justPushed map[string]bool
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return GameSyncStats{}, err
+	}
+	defer release()
+	var pushedEditedAt map[string]time.Time
 	if c.steamPush != nil {
-		justPushed = c.steamPush.retryPending(ctx)
+		pushedEditedAt = c.steamPush.retryPending(ctx)
 	}
 	if c.notionSync == nil {
 		return GameSyncStats{}, nil
 	}
-	return c.notionSync.syncGamesExcluding(ctx, forceFullSync, justPushed)
+	return c.notionSync.syncGamesExcluding(ctx, forceFullSync, pushedEditedAt)
 }
 
 func (c *SyncCoordinator) SyncMovies(ctx context.Context, forceFullSync bool) (MovieSyncStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return MovieSyncStats{}, err
+	}
+	defer release()
 	if c.notionSync == nil {
 		return MovieSyncStats{}, nil
 	}
@@ -48,16 +67,19 @@ func (c *SyncCoordinator) SyncMovies(ctx context.Context, forceFullSync bool) (M
 }
 
 func (c *SyncCoordinator) SyncAllNotion(ctx context.Context, forceFullSync bool) (GameSyncStats, MovieSyncStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var justPushed map[string]bool
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return GameSyncStats{}, MovieSyncStats{}, err
+	}
+	defer release()
+	var pushedEditedAt map[string]time.Time
 	if c.steamPush != nil {
-		justPushed = c.steamPush.retryPending(ctx)
+		pushedEditedAt = c.steamPush.retryPending(ctx)
 	}
 	if c.notionSync == nil {
 		return GameSyncStats{}, MovieSyncStats{}, nil
 	}
-	gStats, err := c.notionSync.syncGamesExcluding(ctx, forceFullSync, justPushed)
+	gStats, err := c.notionSync.syncGamesExcluding(ctx, forceFullSync, pushedEditedAt)
 	if err != nil {
 		return gStats, MovieSyncStats{}, err
 	}
@@ -66,8 +88,11 @@ func (c *SyncCoordinator) SyncAllNotion(ctx context.Context, forceFullSync bool)
 }
 
 func (c *SyncCoordinator) SyncSteamToNotion(ctx context.Context) (SteamPushStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return SteamPushStats{}, err
+	}
+	defer release()
 	if c.steamPush == nil {
 		return SteamPushStats{}, nil
 	}
@@ -75,8 +100,11 @@ func (c *SyncCoordinator) SyncSteamToNotion(ctx context.Context) (SteamPushStats
 }
 
 func (c *SyncCoordinator) SyncSingleGameToNotion(ctx context.Context, gameID string) (bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	if c.steamPush == nil {
 		return false, nil
 	}
@@ -84,8 +112,11 @@ func (c *SyncCoordinator) SyncSingleGameToNotion(ctx context.Context, gameID str
 }
 
 func (c *SyncCoordinator) EnrichMovies(ctx context.Context) (MovieEnrichStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return MovieEnrichStats{}, err
+	}
+	defer release()
 	if c.movieMeta == nil {
 		return MovieEnrichStats{}, nil
 	}
@@ -93,11 +124,13 @@ func (c *SyncCoordinator) EnrichMovies(ctx context.Context) (MovieEnrichStats, e
 }
 
 func (c *SyncCoordinator) TriggerFull(ctx context.Context) (SteamPushStats, MovieEnrichStats, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	release, err := c.acquire(ctx)
+	if err != nil {
+		return SteamPushStats{}, MovieEnrichStats{}, err
+	}
+	defer release()
 	var gStats SteamPushStats
 	var mStats MovieEnrichStats
-	var err error
 	if c.steamPush != nil {
 		gStats, err = c.steamPush.SyncSteamToNotion(ctx)
 		if err != nil {
