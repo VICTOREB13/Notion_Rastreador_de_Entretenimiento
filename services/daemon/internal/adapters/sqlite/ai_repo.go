@@ -129,6 +129,8 @@ func toParsedEnrichment(e domain.AiEnrichment) domain.AiEnrichmentResult {
 		PersonalizedPitch:       e.PersonalizedPitch,
 		ThematicTropes:          domain.ParseStringSlice(e.ThematicTropes),
 		CompletionEstimateWeeks: e.CompletionEstimateWeeks,
+		Provider:                e.Provider,
+		ModelUsed:               e.ModelUsed,
 		RawResponse:             e.RawResponse,
 	}
 }

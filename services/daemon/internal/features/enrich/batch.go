@@ -2,6 +2,7 @@ package enrich
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -26,13 +27,15 @@ func (s *Service) EnrichBatch(ctx context.Context, req BatchRequest) (*BatchResu
 			_, runErr = s.EnrichMovie(ctx, item.id, EnrichOptions{Force: req.Force, Model: req.Model})
 		}
 		if runErr != nil {
+			slog.Error("enrich_batch_item_failed", "id", item.id, "type", item.kind, "error", runErr)
+			safeMsg := "Error al procesar enriquecimiento IA."
 			out.Errors++
 			out.Details = append(out.Details, BatchItemDetail{
-				ID: item.id, Title: item.title, Type: item.kind, Success: false, Error: runErr.Error(),
+				ID: item.id, Title: item.title, Type: item.kind, Success: false, Error: safeMsg,
 			})
 			s.broadcaster.Publish("enrichment_progress", map[string]any{
 				"processed": i + 1, "total": len(candidates), "currentTitle": item.title,
-				"type": item.kind, "status": "error", "error": runErr.Error(),
+				"type": item.kind, "status": "error", "error": safeMsg,
 			})
 		} else {
 			out.Success++

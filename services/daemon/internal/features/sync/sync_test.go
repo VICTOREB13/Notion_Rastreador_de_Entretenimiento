@@ -78,7 +78,7 @@ func TestSync_NotionPullZeroOverwriteAndTombstone(t *testing.T) {
 			Games GameSyncStats `json:"games"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.Success || resp.Data.Games.GamesCreated != 1 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.Success || resp.Data.Games.GamesCreated != 1 || resp.Data.Games.Created != 1 || resp.Data.Games.Processed != 1 {
 		t.Fatalf("unexpected sync response: %+v (err=%v)", resp, err)
 	}
 	g, _ := games.FindByNotionPageID(ctx, "np-1")
@@ -106,4 +106,48 @@ func TestSync_NotionPullZeroOverwriteAndTombstone(t *testing.T) {
 	if g != nil {
 		t.Fatalf("expected tombstone delete, got %+v", g)
 	}
+
+	// Unconfigured Notion returns explicit skipped message
+	unconfMux := http.NewServeMux()
+	NewHandler(NewNotionSyncService(nil, games, movies, nil, "", ""), sp, mm, nil).RegisterRoutes(unconfMux)
+	rec = httptest.NewRecorder()
+	unconfMux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/sync/notion", nil))
+	var skipResp struct {
+		Success bool   `json:"success"`
+		Skipped bool   `json:"skipped"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &skipResp); err != nil || !skipResp.Success || !skipResp.Skipped {
+		t.Fatalf("expected skipped response, got %s (err=%v)", rec.Body.String(), err)
+	}
+
+	// MovieMetadataService preserves existing Vista status
+	_, _ = movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "mv-1", Title: "Dune", Status: "Vista"})
+	mvNotion := &fakeNotion{
+		pages: []ports.NotionPageDelta{{
+			ID:             "mv-1",
+			LastEditedTime: now,
+			Properties: map[string]any{
+				"Título": map[string]any{"type": "title", "title": []any{map[string]any{"plain_text": "Dune"}}},
+				"Link":   map[string]any{"url": "https://es.wikipedia.org/wiki/Dune"},
+			},
+		}},
+	}
+	mm2 := NewMovieMetadataService(mvNotion, fakeTmdb{}, nil, movies, nil, "db-m")
+	if _, err := mm2.EnrichMovies(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mv, _ := movies.FindByNotionPageID(ctx, "mv-1")
+	if mv == nil || mv.Status != "Vista" {
+		t.Fatalf("expected existing Vista status preserved, got %+v", mv)
+	}
+}
+
+type fakeTmdb struct{}
+
+func (fakeTmdb) SearchMovie(context.Context, string, *int) (*ports.TmdbMovieMatch, error) {
+	return &ports.TmdbMovieMatch{ID: 438631, Title: "Dune", Overview: "Arrakis", PosterPath: "https://image.tmdb.org/t/p/w500/x.jpg", Genres: []string{"Ciencia ficción"}}, nil
+}
+func (fakeTmdb) GetMovieDetails(context.Context, int, string) (*ports.TmdbMovieMatch, error) {
+	return nil, nil
 }

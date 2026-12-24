@@ -27,6 +27,7 @@ tags: [proyecto, api-spec, movies, entretenimiento, hono, sqlite]
   - `year?: number`
   - `limit?: number` (default `200`, min `1`, max `500`)
   - `offset?: number` (default `0`, min `0`)
+  - `all?: boolean` (retorna todo el catálogo sin truncar; ajusta `pagination.limit = total` y `pagination.offset = 0`)
 - **Respuesta `200 OK`:**
 ```json
 {

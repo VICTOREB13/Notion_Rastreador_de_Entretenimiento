@@ -117,7 +117,7 @@ tags: [proyecto, api-spec, healthz, analytics, backup, entretenimiento]
   }
 }
 ```
-- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": "Error al generar respaldo de base de datos: ..." }`).
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": "Error al generar respaldo de base de datos." }`).
 
 ### GET /api/media/notion/:entity/:id
 

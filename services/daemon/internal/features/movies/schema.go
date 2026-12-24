@@ -36,12 +36,14 @@ func parseListFilter(q url.Values) ports.MovieFilter {
 			year = &n
 		}
 	}
+	all := strings.EqualFold(q.Get("all"), "true") || q.Get("all") == "1"
 	return ports.MovieFilter{
 		Status: strings.TrimSpace(q.Get("status")),
 		Search: strings.TrimSpace(q.Get("search")),
 		Year:   year,
 		Limit:  limit,
 		Offset: offset,
+		All:    all,
 	}
 }
 

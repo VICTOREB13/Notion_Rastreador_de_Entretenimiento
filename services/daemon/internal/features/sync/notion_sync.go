@@ -20,6 +20,9 @@ var (
 )
 
 type GameSyncStats struct {
+	Processed      int `json:"processed"`
+	Updated        int `json:"updated"`
+	Created        int `json:"created"`
 	GamesProcessed int `json:"gamesProcessed"`
 	GamesUpdated   int `json:"gamesUpdated"`
 	GamesCreated   int `json:"gamesCreated"`
@@ -27,6 +30,9 @@ type GameSyncStats struct {
 }
 
 type MovieSyncStats struct {
+	Processed       int `json:"processed"`
+	Updated         int `json:"updated"`
+	Created         int `json:"created"`
 	MoviesProcessed int `json:"moviesProcessed"`
 	MoviesUpdated   int `json:"moviesUpdated"`
 	MoviesCreated   int `json:"moviesCreated"`
@@ -50,6 +56,10 @@ func NewNotionSyncService(notion ports.NotionClient, games ports.GameRepo, movie
 		broadcaster = ports.NopBroadcaster{}
 	}
 	return &NotionSyncService{notion: notion, games: games, movies: movies, broadcaster: broadcaster, gamesDBID: gamesDBID, moviesDBID: moviesDBID}
+}
+
+func (s *NotionSyncService) IsConfigured() bool {
+	return s.notion != nil && (s.gamesDBID != "" || s.moviesDBID != "")
 }
 
 func (s *NotionSyncService) SyncGames(ctx context.Context, forceFullSync bool) (GameSyncStats, error) {
@@ -159,6 +169,9 @@ func (s *NotionSyncService) SyncGames(ctx context.Context, forceFullSync bool) (
 		}
 	}
 	s.lastGameSync = now
+	stats.Processed = stats.GamesProcessed
+	stats.Updated = stats.GamesUpdated
+	stats.Created = stats.GamesCreated
 	stats.DurationMs = int(time.Since(start).Milliseconds())
 	if stats.GamesUpdated > 0 || stats.GamesCreated > 0 {
 		s.broadcaster.Publish("catalog_updated", map[string]any{"entity": "games", "updated": stats.GamesUpdated, "created": stats.GamesCreated})
@@ -255,6 +268,9 @@ func (s *NotionSyncService) SyncMovies(ctx context.Context, forceFullSync bool) 
 		}
 	}
 	s.lastMovieSync = now
+	stats.Processed = stats.MoviesProcessed
+	stats.Updated = stats.MoviesUpdated
+	stats.Created = stats.MoviesCreated
 	stats.DurationMs = int(time.Since(start).Milliseconds())
 	if stats.MoviesUpdated > 0 || stats.MoviesCreated > 0 {
 		s.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "updated": stats.MoviesUpdated, "created": stats.MoviesCreated})

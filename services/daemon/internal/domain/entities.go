@@ -166,6 +166,8 @@ type AiEnrichmentResult struct {
 	PersonalizedPitch       string   `json:"personalizedPitch"`
 	ThematicTropes          []string `json:"thematicTropes"`
 	CompletionEstimateWeeks *float64 `json:"completionEstimateWeeks,omitempty"`
+	Provider                string   `json:"provider,omitempty"`
+	ModelUsed               string   `json:"modelUsed,omitempty"`
 	RawResponse             *string  `json:"rawResponse,omitempty"`
 }
 

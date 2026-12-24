@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -160,7 +161,7 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 				title = "Steam App"
 			}
 			game, err = s.games.Upsert(ctx, ports.GameUpsert{
-				NotionPageID: "steam-auto-" + itoa(appID),
+				NotionPageID: "steam-auto-" + strconv.Itoa(appID),
 				Title:        title,
 				CleanTitle:   domain.CleanGameTitle(title),
 				SteamAppID:   &appID,
@@ -260,18 +261,4 @@ func (s *Service) GetStatus(ctx context.Context) (StatusResponse, error) {
 		},
 		DebounceStatus: db,
 	}, nil
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
 }

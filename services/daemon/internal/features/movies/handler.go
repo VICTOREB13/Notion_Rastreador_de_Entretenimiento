@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
@@ -16,6 +17,9 @@ import (
 
 // MovieSyncStats resume la sincronización Notion -> SQLite de películas.
 type MovieSyncStats struct {
+	Processed       int `json:"processed"`
+	Updated         int `json:"updated"`
+	Created         int `json:"created"`
 	MoviesProcessed int `json:"moviesProcessed"`
 	MoviesUpdated   int `json:"moviesUpdated"`
 	MoviesCreated   int `json:"moviesCreated"`
@@ -90,13 +94,19 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		dtos = append(dtos, m.ToDTO(en))
 	}
+	pagLimit := filter.Limit
+	pagOffset := filter.Offset
+	if filter.All {
+		pagLimit = total
+		pagOffset = 0
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data":    dtos,
 		"pagination": map[string]int{
 			"total":  total,
-			"limit":  filter.Limit,
-			"offset": filter.Offset,
+			"limit":  pagLimit,
+			"offset": pagOffset,
 		},
 	})
 }
@@ -148,7 +158,8 @@ func (h *Handler) EnrichByID(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, http.StatusNotFound, fmt.Sprintf("Película con ID o slug '%s' no encontrada", id))
 			return
 		}
-		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("movie_enrich_failed", "id", id, "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "Error al enriquecer película con IA.")
 		return
 	}
 	h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "action": "enrich", "movieId": res.Movie.ID})
@@ -172,7 +183,8 @@ func (h *Handler) LegacyEnrich(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, http.StatusNotFound, fmt.Sprintf("Película con ID '%s' no encontrada", body.MovieID))
 			return
 		}
-		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("movie_legacy_enrich_failed", "movieId", body.MovieID, "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "Error al enriquecer película con IA.")
 		return
 	}
 	h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "action": "enrich", "movieId": res.Movie.ID})
@@ -198,6 +210,7 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 	}
 	stats, err := h.syncer.SyncMovies(r.Context(), body.ForceFullSync)
 	if err != nil {
+		slog.Error("movies_sync_failed", "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al sincronizar películas desde Notion.")
 		return
 	}

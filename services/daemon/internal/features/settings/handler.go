@@ -123,6 +123,9 @@ func (h *Handler) TestAI(w http.ResponseWriter, r *http.Request) {
 	if model == "" {
 		model = h.cfg.GeminiDefaultModel
 	}
+	if model == "" {
+		model = "gemini-2.5-flash"
+	}
 	ok := h.ai != nil && h.ai.TestConnection(r.Context(), apiKey, model)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"success":   ok,

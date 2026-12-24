@@ -194,12 +194,15 @@ func (r *MovieRepo) List(ctx context.Context, filter ports.MovieFilter) ([]domai
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM "movies"`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 50
+	query := `SELECT ` + movieColumns + ` FROM "movies"` + where + ` ORDER BY "title" ASC`
+	if !filter.All {
+		limit := filter.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, max(0, filter.Offset))
 	}
-	query := `SELECT ` + movieColumns + ` FROM "movies"` + where + ` ORDER BY "title" ASC LIMIT ? OFFSET ?`
-	args = append(args, limit, max(0, filter.Offset))
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err

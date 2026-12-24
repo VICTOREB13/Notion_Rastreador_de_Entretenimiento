@@ -11,7 +11,7 @@ import (
 )
 
 func TestEvents_SSEConnectAndPublish(t *testing.T) {
-	hub := NewHub(50 * time.Millisecond)
+	hub := NewHub(5 * time.Second)
 	mux := http.NewServeMux()
 	hub.RegisterRoutes(mux)
 	srv := httptest.NewServer(mux)
@@ -46,7 +46,7 @@ func TestEvents_SSEConnectAndPublish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read published event: %v", err)
 	}
-	if !strings.Contains(evLine, "catalog_updated") && !strings.Contains(evLine, "ping") {
-		t.Fatalf("unexpected SSE event line: %q", evLine)
+	if !strings.Contains(evLine, "catalog_updated") {
+		t.Fatalf("expected catalog_updated event line, got %q", evLine)
 	}
 }

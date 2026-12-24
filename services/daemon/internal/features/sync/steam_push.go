@@ -158,6 +158,8 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 					PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
 					Status: upd.status, Platform: "PC", LastSyncAt: &floor,
 				})
+			} else {
+				s.reconcileUnchangedMatch(ctx, *matched, g, upd, local)
 			}
 			return nil
 		}
@@ -206,6 +208,10 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 			PlaytimeForever: rounded, HasPlaytime: true, PlaytimeNotion: rounded, HasPlaytimeNotion: true,
 			HltbMain: hltbEst.MainHours, HltbCompletionist: hltbEst.CompletionistHours,
 			CoverURL: coverPtr, Genres: genresPtr, Link: linkPtr, Status: status, LastSyncAt: &floor,
+		})
+		idx.add(g.AppID, clean, ports.NotionPageDelta{
+			ID: newID, LastEditedTime: time.Now().UTC().Format(time.RFC3339Nano),
+			Properties: props, Cover: cover, Icon: icon,
 		})
 		return nil
 	}

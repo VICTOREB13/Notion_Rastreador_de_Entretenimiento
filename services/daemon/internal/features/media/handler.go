@@ -116,8 +116,15 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeImage(w http.ResponseWriter, c *ports.CachedCover) {
-	w.Header().Set("Content-Type", c.ContentType)
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(c.ContentType, ";")[0]))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
+	if ct == "image/svg+xml" {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="cover.svg"`)
+	} else {
+		w.Header().Set("Content-Type", c.ContentType)
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(c.Data)
 }

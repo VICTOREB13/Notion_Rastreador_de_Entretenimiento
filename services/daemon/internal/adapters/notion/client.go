@@ -26,6 +26,7 @@ type Client struct {
 	token      string
 	baseURL    string
 	httpClient *http.Client
+	sleep      func(context.Context, time.Duration) error
 	mu         sync.RWMutex
 	dbCache    map[string]string
 }
@@ -38,6 +39,7 @@ func NewClient(token string, httpClient *http.Client) *Client {
 		token:      domain.CleanNotionToken(token),
 		baseURL:    defaultBaseURL,
 		httpClient: httpClient,
+		sleep:      sleepCtx,
 		dbCache:    make(map[string]string),
 	}
 }
@@ -45,6 +47,14 @@ func NewClient(token string, httpClient *http.Client) *Client {
 // WithBaseURL permite apuntar a httptest.Server en pruebas.
 func (c *Client) WithBaseURL(baseURL string) *Client {
 	c.baseURL = strings.TrimRight(baseURL, "/")
+	return c
+}
+
+// WithSleep permite inyectar un sleep determinista en pruebas unitarias.
+func (c *Client) WithSleep(fn func(context.Context, time.Duration) error) *Client {
+	if fn != nil {
+		c.sleep = fn
+	}
 	return c
 }
 
@@ -77,7 +87,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, fullURL string, body a
 		if err != nil {
 			lastErr = err
 			if attempt < maxRetries && ctx.Err() == nil {
-				if err := sleepCtx(ctx, time.Duration(600*(attempt+1))*time.Millisecond); err != nil {
+				if err := c.sleep(ctx, time.Duration(600*(attempt+1))*time.Millisecond); err != nil {
 					return nil, err
 				}
 				continue
@@ -96,7 +106,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, fullURL string, body a
 			}
 			_, _ = io.Copy(io.Discard, res.Body)
 			res.Body.Close()
-			if err := sleepCtx(ctx, wait); err != nil {
+			if err := c.sleep(ctx, wait); err != nil {
 				return nil, err
 			}
 			continue

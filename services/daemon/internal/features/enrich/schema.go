@@ -33,22 +33,33 @@ func ParseBatchRequest(r io.Reader) (BatchRequest, error) {
 	if len(strings.TrimSpace(string(body))) == 0 {
 		return req, nil
 	}
-	if err := json.Unmarshal(body, &req); err != nil {
+	var raw struct {
+		Limit      *int   `json:"limit"`
+		DelayMs    *int   `json:"delayMs"`
+		TargetType string `json:"targetType"`
+		Force      bool   `json:"force"`
+		Model      string `json:"model"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
 		return req, errors.New("JSON inválido en el cuerpo de solicitud")
 	}
-	if req.Limit == 0 {
-		req.Limit = 10
+	if raw.Limit != nil {
+		req.Limit = *raw.Limit
 	}
+	if raw.DelayMs != nil {
+		req.DelayMs = *raw.DelayMs
+	}
+	req.Force = raw.Force
+	req.Model = raw.Model
 	if req.Limit < 1 || req.Limit > 100 {
 		return req, errors.New("limit debe estar entre 1 y 100")
 	}
 	if req.DelayMs < 0 || req.DelayMs > 5000 {
 		return req, errors.New("delayMs debe estar entre 0 y 5000")
 	}
-	if req.TargetType == "" {
-		req.TargetType = "ALL"
+	if raw.TargetType != "" {
+		req.TargetType = strings.ToUpper(raw.TargetType)
 	}
-	req.TargetType = strings.ToUpper(req.TargetType)
 	if req.TargetType != "ALL" && req.TargetType != "GAME" && req.TargetType != "MOVIE" {
 		return req, errors.New("targetType debe ser ALL, GAME o MOVIE")
 	}

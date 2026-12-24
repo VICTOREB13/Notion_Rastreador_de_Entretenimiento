@@ -135,6 +135,8 @@ func (s *Service) EnrichGame(ctx context.Context, idOrSlug string, opts EnrichOp
 	if err := s.saveEnrichment(ctx, "GAME", game.ID, model, result); err != nil {
 		return nil, err
 	}
+	result.Provider = s.provider.ID()
+	result.ModelUsed = model
 	return &EnrichedGameOutcome{Game: game, Enrichment: result, Cached: false}, nil
 }
 
@@ -180,6 +182,8 @@ func (s *Service) EnrichMovie(ctx context.Context, idOrSlug string, opts EnrichO
 	if err := s.saveEnrichment(ctx, "MOVIE", movie.ID, model, result); err != nil {
 		return nil, err
 	}
+	result.Provider = s.provider.ID()
+	result.ModelUsed = model
 	return &EnrichedMovieOutcome{Movie: movie, Enrichment: result, Cached: false}, nil
 }
 

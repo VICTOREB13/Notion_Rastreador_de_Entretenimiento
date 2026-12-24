@@ -1,6 +1,7 @@
 package enrich
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/platform/httpx"
@@ -24,6 +25,7 @@ func (h *Handler) Batch(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.EnrichBatch(r.Context(), req)
 	if err != nil {
+		slog.Error("enrich_batch_failed", "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al procesar enriquecimiento en lote.")
 		return
 	}

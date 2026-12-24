@@ -65,3 +65,17 @@ func (idx notionIndex) match(appID int, clean, localPageID string) *ports.Notion
 	}
 	return matched
 }
+
+func (idx *notionIndex) add(appID int, clean string, page ports.NotionPageDelta) {
+	idx.byID[page.ID] = page
+	if appID > 0 {
+		idx.bySteam[appID] = page
+	}
+	if clean != "" {
+		idx.byTitle[clean] = page
+		idx.all = append(idx.all, struct {
+			clean string
+			page  ports.NotionPageDelta
+		}{clean, page})
+	}
+}

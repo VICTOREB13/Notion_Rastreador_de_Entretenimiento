@@ -55,6 +55,7 @@ type MovieFilter struct {
 	Year   *int
 	Limit  int
 	Offset int
+	All    bool
 }
 
 // MovieUpsert contiene los campos mutables para crear o coalescer una película.

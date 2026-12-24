@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	gosync "sync"
 	"syscall"
 	"time"
 
@@ -37,6 +38,9 @@ type gamesSyncAdapter struct{ svc *syncfeat.NotionSyncService }
 func (a gamesSyncAdapter) SyncGames(ctx context.Context, force bool) (games.GameSyncStats, error) {
 	st, err := a.svc.SyncGames(ctx, force)
 	return games.GameSyncStats{
+		Processed:      st.Processed,
+		Updated:        st.Updated,
+		Created:        st.Created,
 		GamesProcessed: st.GamesProcessed,
 		GamesUpdated:   st.GamesUpdated,
 		GamesCreated:   st.GamesCreated,
@@ -49,6 +53,9 @@ type moviesSyncAdapter struct{ svc *syncfeat.NotionSyncService }
 func (a moviesSyncAdapter) SyncMovies(ctx context.Context, force bool) (movies.MovieSyncStats, error) {
 	st, err := a.svc.SyncMovies(ctx, force)
 	return movies.MovieSyncStats{
+		Processed:       st.Processed,
+		Updated:         st.Updated,
+		Created:         st.Created,
 		MoviesProcessed: st.MoviesProcessed,
 		MoviesUpdated:   st.MoviesUpdated,
 		MoviesCreated:   st.MoviesCreated,
@@ -57,6 +64,13 @@ func (a moviesSyncAdapter) SyncMovies(ctx context.Context, force bool) (movies.M
 }
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("daemon_exited_with_error", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
@@ -77,8 +91,7 @@ func main() {
 
 	db, err := sqlite.Open(cfg.DatabaseURL)
 	if err != nil {
-		logger.Error("sqlite_open_failed", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("sqlite_open_failed: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 
@@ -109,10 +122,13 @@ func main() {
 	steamPushSvc := syncfeat.NewSteamPushService(steamClient, notionClient, rawgClient, hltbClient, wikiClient, gameRepo, eventsHub, cfg.SteamUserID, cfg.NotionDatabaseIDGames)
 	movieMetaSvc := syncfeat.NewMovieMetadataService(notionClient, tmdbClient, wikiClient, movieRepo, eventsHub, cfg.NotionDatabaseIDMovies)
 
+	var bgWG gosync.WaitGroup
 	var onGameSync func(ctx context.Context, gameID string)
 	if cfg.NotionToken != "" && cfg.NotionDatabaseIDGames != "" {
 		onGameSync = func(ctx context.Context, gameID string) {
+			bgWG.Add(1)
 			go func() {
+				defer bgWG.Done()
 				pctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
 				if _, err := steamPushSvc.SyncGameToNotion(pctx, gameID); err != nil {
@@ -181,10 +197,12 @@ func main() {
 		logger,
 	)
 
+	srvErrCh := make(chan error, 1)
 	go func() {
 		logger.Info("http_server_listening", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("http_server_error", "error", err)
+			srvErrCh <- err
 			stop()
 		}
 	}()
@@ -227,5 +245,12 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http_shutdown_error", "error", err)
 	}
+	bgWG.Wait()
 	logger.Info("daemon_stopped")
+	select {
+	case err := <-srvErrCh:
+		return err
+	default:
+		return nil
+	}
 }

@@ -53,17 +53,18 @@ func TestMovies_BoundaryHappyAndEdge(t *testing.T) {
 		t.Fatalf("expected 400, got %d", rec.Code)
 	}
 
-	// 2. Happy path: list filtered by year
+	// 2. Happy path: list filtered by year and all=true
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/movies?year=2023", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/movies?year=2023&all=true", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 	var resp struct {
-		Success bool              `json:"success"`
-		Data    []domain.MovieDTO `json:"data"`
+		Success    bool              `json:"success"`
+		Data       []domain.MovieDTO `json:"data"`
+		Pagination map[string]int    `json:"pagination"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.Success || len(resp.Data) != 1 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.Success || len(resp.Data) != 1 || resp.Pagination["limit"] != 1 || resp.Pagination["offset"] != 0 {
 		t.Fatalf("unexpected movies response: %+v (err=%v)", resp, err)
 	}
 

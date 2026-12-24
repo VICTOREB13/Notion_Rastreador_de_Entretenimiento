@@ -51,11 +51,16 @@ func TestEnrichBatch_BoundaryHappyAndEdge(t *testing.T) {
 	mux := http.NewServeMux()
 	NewHandler(svc).RegisterRoutes(mux)
 
-	// 1. Boundary: invalid limit
+	// 1. Boundary: invalid limit (including explicit 0)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/enrich/batch", bytes.NewBufferString(`{"limit":999}`)))
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", rec.Code)
+		t.Fatalf("expected 400 for limit=999, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/enrich/batch", bytes.NewBufferString(`{"limit":0}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for explicit limit=0, got %d", rec.Code)
 	}
 
 	// 2. Happy path balanced ALL
@@ -77,7 +82,14 @@ func TestEnrichBatch_BoundaryHappyAndEdge(t *testing.T) {
 		t.Fatalf("unexpected batch result: %+v (calls=%d)", resp, ai.calls)
 	}
 
-	// 3. Edge: re-running without force finds 0 pending
+	// 3. Edge: re-running without force finds 0 pending and saved enrichment includes provider/modelUsed
+	en, err := svc.GetEnrichment(ctx, "GAME", (func() string {
+		items, _, _ := games.List(ctx, ports.GameFilter{All: true})
+		return items[0].ID
+	})())
+	if err != nil || en == nil || en.Provider != "gemini" || en.ModelUsed != "gemini-2.5-flash" {
+		t.Fatalf("expected provider/modelUsed populated, got %+v (err=%v)", en, err)
+	}
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/enrich/batch", bytes.NewBufferString(`{"limit":2,"delayMs":0}`)))
 	_ = json.Unmarshal(rec.Body.Bytes(), &resp)

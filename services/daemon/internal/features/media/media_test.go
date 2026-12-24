@@ -50,11 +50,14 @@ func TestMedia_ServeNotionCoverAndCache(t *testing.T) {
 		t.Fatalf("expected 400, got %d", rec.Code)
 	}
 
-	// 2. Happy path: fetches remote once and serves cached bytes
+	// 2. Happy path: fetches remote once and serves cached bytes with nosniff
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/media/notion/games/"+g.ID, nil))
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), png) || hits != 1 {
 		t.Fatalf("unexpected first fetch: code=%d hits=%d", rec.Code, hits)
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("missing X-Content-Type-Options: nosniff header")
 	}
 
 	// 3. Edge: second request hits disk cache without calling upstream again

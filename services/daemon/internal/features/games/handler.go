@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
@@ -14,6 +15,9 @@ import (
 
 // GameSyncStats resume la sincronización Notion -> SQLite de juegos.
 type GameSyncStats struct {
+	Processed      int `json:"processed"`
+	Updated        int `json:"updated"`
+	Created        int `json:"created"`
 	GamesProcessed int `json:"gamesProcessed"`
 	GamesUpdated   int `json:"gamesUpdated"`
 	GamesCreated   int `json:"gamesCreated"`
@@ -147,7 +151,8 @@ func (h *Handler) Enrich(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, http.StatusNotFound, fmt.Sprintf("Videojuego con ID o slug '%s' no encontrado", id))
 			return
 		}
-		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("game_enrich_failed", "id", id, "error", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "Error al enriquecer videojuego con IA.")
 		return
 	}
 	h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "games", "action": "enrich", "gameId": res.Game.ID})
@@ -167,6 +172,7 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 	body := parseSyncBody(r.Body)
 	stats, err := h.syncer.SyncGames(r.Context(), body.ForceFullSync)
 	if err != nil {
+		slog.Error("games_sync_failed", "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al sincronizar videojuegos desde Notion.")
 		return
 	}

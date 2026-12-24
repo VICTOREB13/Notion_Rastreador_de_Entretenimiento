@@ -117,6 +117,15 @@ func (s *MovieMetadataService) EnrichMovies(ctx context.Context) (MovieEnrichSta
 		}
 		stats.MoviesEnriched++
 		baseTitle, parsedYear := domain.ExtractTitleAndYear(rawTitle)
+		cleanTitle := domain.CleanGameTitle(baseTitle)
+		existing, _ := s.movies.FindByNotionPageID(ctx, page.ID)
+		if existing == nil && cleanTitle != "" {
+			existing, _ = s.movies.FindByCleanTitle(ctx, cleanTitle)
+		}
+		status := "Por Ver"
+		if existing != nil {
+			status = ""
+		}
 		var tmdbID *int
 		var posterPtr, ovPtr, wikiPtr, genresPtr *string
 		if tmdbData != nil {
@@ -139,9 +148,9 @@ func (s *MovieMetadataService) EnrichMovies(ctx context.Context) (MovieEnrichSta
 			wikiPtr = &w
 		}
 		_, _ = s.movies.Upsert(ctx, ports.MovieUpsert{
-			NotionPageID: page.ID, Title: rawTitle, CleanTitle: domain.CleanGameTitle(baseTitle),
+			NotionPageID: page.ID, Title: rawTitle, CleanTitle: cleanTitle,
 			TmdbID: tmdbID, PosterURL: posterPtr, Overview: ovPtr, Genres: genresPtr, WikiURL: wikiPtr,
-			Status: "Por Ver", Year: parsedYear,
+			Status: status, Year: parsedYear,
 		})
 	}
 	stats.DurationMs = int(time.Since(start).Milliseconds())
