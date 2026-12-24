@@ -1,28 +1,27 @@
 # Notion Rastreador de Entretenimiento
 
-Plataforma local-first para sincronizar, enriquecer y visualizar bibliotecas personales de **videojuegos** y **películas** con sincronización bidireccional frente a **Notion**, telemetría en vivo de **Steam**, metadatos externos (**TMDB**, **RAWG**, **Wikipedia** y **HowLongToBeat**) y enriquecimiento asistido por **IA**.
+Plataforma local-first para sincronizar, enriquecer y visualizar bibliotecas personales de **videojuegos** y **películas** con **Notion** como fuente de verdad (SSoT), telemetría en vivo de **Steam**, metadatos externos (**TMDB**, **RAWG**, **Wikipedia** y **HowLongToBeat**) y enriquecimiento asistido por **IA**.
 
 ---
 
 ## Arquitectura
 
-El repositorio es un monolito modular organizado en workspaces:
+El repositorio es un monolito modular compuesto por un daemon en **Go puro** y una vitrina web en **Next.js** (workspace de **Bun**):
 
-| Paquete | Rol | Responsabilidades |
+| Módulo | Rol | Responsabilidades |
 | :--- | :--- | :--- |
-| `packages/database` | Persistencia local | SQLite en modo WAL, esquema y repositorios tipados, normalización de títulos y semillas |
-| `packages/server` | Backend daemon HTTP/RPC | API REST/RPC (`/api/*`), `/healthz`, SSE (`/api/events`), workers periódicos de sincronización y exportación JSON |
-| `apps/web` | Showcase web | Panel interactivo con filtros, métricas, racha diaria, estado de juego en vivo y panel de configuración de IA |
+| `services/daemon` | Backend daemon Go puro (`CGO_ENABLED=0`) | API REST (`/api/*`), `/healthz`, SSE (`/api/events`), SQLite en modo WAL (`modernc.org/sqlite`), caché local de portadas, workers periódicos de sincronización y exportación JSON |
+| `apps/web` | Showcase web standalone | Panel interactivo con tipografía variable Allo Friendly, filtros en 2 niveles, métricas, racha diaria, estado de juego en vivo y reverse proxy dinámico hacia el daemon |
 
 ---
 
 ## Capacidades Principales
 
-- **Sincronización bidireccional con Notion:** polling delta incremental para videojuegos y películas con protección contra bucles y contra sobrescritura de campos editados manualmente.
+- **Sincronización Notion-first con SSoT autoritativa:** reconciliación bidireccional para videojuegos y películas con mutex (`SyncCoordinator`), lookback de 2 minutos sobre `last_edited_time`, lectura de bloques de reseñas, caché local de portadas S3 (`COVERS_DIR`) y empuje seguro de sesiones/horas de Steam.
 - **Seguimiento en vivo de Steam:** detección de sesión activa, período de gracia (*debounce*), registro de sesiones y cálculo de racha diaria.
 - **Enriquecimiento de metadatos:** portadas, sinopsis, géneros, enlaces de Wikipedia y duraciones estimadas desde TMDB, RAWG y HowLongToBeat.
-- **Enriquecimiento por IA configurable:** inferencia estructurada con Google Gemini (proveedor activo, ejecución individual o por lotes y prueba de conexión), con esquema preparado para proveedores adicionales (DeepSeek, Groq y Ollama local; ver ADR-004 en `artifacts/architecture/architecture.md`).
-- **Eventos en tiempo real y respaldo:** actualizaciones en vivo mediante Server-Sent Events (`/api/events`) y descarga de respaldo en JSON (`/api/backup/export`) con credenciales sensibles enmascaradas.
+- **Enriquecimiento por IA configurable:** inferencia estructurada con Google Gemini (proveedor activo, ejecución individual o por lotes y prueba de conexión), con esquema preparado para proveedores adicionales (DeepSeek, Groq y Ollama local; ver ADR-004 en [Arquitectura del sistema](artifacts/architecture/architecture.md)).
+- **Eventos en tiempo real, healthcheck nativo y respaldo:** actualizaciones en vivo mediante Server-Sent Events (`/api/events`), flag `-healthcheck` para contenedores `scratch`, *checkpoint* WAL en cierre ordenado y descarga JSON (`/api/backup/export`) con credenciales enmascaradas.
 
 ---
 
@@ -52,8 +51,9 @@ Copia `.env.example` a `.env` y define las variables que apliquen a tu entorno:
 | Variable | Uso |
 | :--- | :--- |
 | `HOST_PORT_WEB` / `HOST_PORT_API` | Puertos externos del showcase web (`20010`) y del daemon API (`20011`) |
-| `PORT` / `HOST` | Puerto y host internos del servidor |
-| `DATABASE_URL` | Ruta del archivo SQLite local |
+| `PORT` / `HOST` | Puerto y host internos del daemon |
+| `DATABASE_URL` | Ruta del archivo SQLite local (`file:/app/data/entertainment.db` en Docker) |
+| `COVERS_DIR` | Directorio de caché local de portadas (`/app/data/covers` en Docker) |
 | `NOTION_TOKEN` | Token de integración de Notion |
 | `DB_ID_GAMES` / `DB_ID_MOVIES` | IDs de las bases de datos de videojuegos y películas en Notion |
 | `NOTION_POLL_INTERVAL_MS` | Intervalo de sincronización con Notion |
@@ -61,13 +61,13 @@ Copia `.env.example` a `.env` y define las variables que apliquen a tu entorno:
 | `STEAM_POLL_INTERVAL_MS` / `STEAM_GRACE_PERIOD_MS` | Intervalo de sondeo y período de gracia para sesiones en vivo |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | Clave y modelo por defecto de Google Gemini |
 | `TMDB_KEY` / `RAWG_KEY` | Claves opcionales para enriquecimiento de películas y videojuegos |
-| `INTERNAL_API_URL` / `NEXT_PUBLIC_API_URL` | URLs internas y públicas para el proxy de la interfaz web |
+| `INTERNAL_API_URL` / `NEXT_PUBLIC_API_URL` | URLs internas y públicas para el proxy dinámico de la interfaz web |
 
 ---
 
-## Despliegue con Docker Compose
+## Despliegue con Docker Compose (Zero-Local-Compile)
 
-Las imágenes se publican en GitHub Container Registry (GHCR) para despliegue directo sin compilación local:
+Las imágenes se publican en GitHub Container Registry (GHCR) para despliegue directo sin compilación local (`scratch` para el daemon Go y Bun Alpine standalone para la vitrina web — 100% Go + Bun, sin Node en los contenedores):
 
 ```sh
 cp .env.example .env
@@ -84,12 +84,17 @@ docker compose up -d
 
 ```sh
 bun install --frozen-lockfile
-bun run db:generate
-bun run db:push
 
-# Servicios
-bun run server:dev
+# Daemon Go (services/daemon)
+bun run daemon:dev
+bun run daemon:vet
+bun run daemon:test
+bun run daemon:build
+
+# Vitrina Web (apps/web)
 bun run web:dev
+bun run web:build
+bun run typecheck
 
 # Verificación de arnés y pruebas
 bun run check        # tipos y sintaxis del arnés
@@ -97,7 +102,7 @@ bun run lint         # linting estático
 bun run fmt:check    # verificación de formato
 bun run validate     # contratos SDD, Living Docs, Score y auditoría de tests
 bun run test:harness # suites del arnés
-bun run test:app     # suites de packages y apps
+bun run test:app     # suites de apps/web
 bun run check:all    # verificación completa
 ```
 

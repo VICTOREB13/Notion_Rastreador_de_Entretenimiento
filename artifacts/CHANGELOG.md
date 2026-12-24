@@ -16,7 +16,22 @@ Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- **Cutover Completo del Daemon a Go Puro (`services/daemon/`):**
+  - Implementado el backend en Go puro (`CGO_ENABLED=0`) con `net/http`, `log/slog`, `modernc.org/sqlite` (WAL estricto + `SetMaxOpenConns(1)`), migraciones embebidas idempotentes (`go:embed`), `ReadinessGate` y clientes REST nativos para Notion, Steam, RAWG, TMDB, Wikipedia, HowLongToBeat y Gemini (#6).
+  - Añadido flag `-healthcheck` en `services/daemon/cmd/daemon/main.go` (sonda local a `127.0.0.1:<PORT>/healthz` con timeout `3s` antes de inicializar config o SQLite), *checkpoint* `PRAGMA wal_checkpoint(TRUNCATE);` en cierre ordenado y pruebas unitarias en `main_test.go` (#5).
+- **Motor Notion-first SSoT, Caché de Portadas y Coordinación (`services/daemon/internal/features/{sync,media}/`):**
+  - Implementados `SyncCoordinator` (semáforo cancelable), lectura de bloques de reseñas, caché local de portadas S3 (`COVERS_DIR` + `GET /api/media/notion/:entity/:id`), protección `pendingPush` y tolerancia por ítem (#8).
+- **Vitrina Web Allo Friendly Desacoplada (`apps/web/`):**
+  - Integrada la tipografía variable **Allo Friendly** (`AlloVariableFriendly.woff2`), los 6 datos protagonistas en tarjetas limpias, barra de progreso segmentada optimizada, contratos de accesibilidad WCAG 2.2 AA y cliente `fetch()` nativo sin dependencias RPC del backend (#7).
+
 ### Changed
+- **Cutover Docker, CI/CD Paralelo y Retiro de Paquetes Legados (#5):**
+  - Reescritos `services/daemon/Dockerfile` (`FROM scratch` con `HEALTHCHECK` nativo `["/daemon", "-healthcheck"]`) y `apps/web/Dockerfile` (runner standalone sobre Bun Alpine no-root — cero Node en contenedores — con copia única y `HEALTHCHECK` BusyBox `wget`), y eliminado el bloque `rewrites()` redundante de `apps/web/next.config.mjs`.
+  - Reducidos los contextos Docker con `.dockerignore` global con globs `**/` y `services/daemon/.dockerignore`.
+  - Endurecido `docker-compose.yml` con rotación de logs (`json-file`), `init: true`, `security_opt: ["no-new-privileges:true"]`, `stop_grace_period`, `COVERS_DIR` y límites de memoria.
+  - Eliminados los paquetes legados del servidor y la capa ORM previa, actualizados los scripts `daemon:*` en `package.json`, regenerado `bun.lock` y configurados workflows paralelos con caché y SHAs fijados en `.github/workflows/harness-ci.yml` y `.github/workflows/release.yml`.
+  - Actualizados `README.md` y Living Docs (`project_overview.md`, `architecture.md` con `stack_pack: stack-go`, `design_system.md`, `api_spec.md` y particiones `api/*.md`) para reflejar la arquitectura vigente.
 - **Migración Integral al Harness VE-CORE v2 (`AGENTS.md`, `.agents/`, `.github/`, `package.json`, `artifacts/`):**
   - Sincronizados `.agents/` (12 skills, `run_bun_tool.ts`, validación Living Docs y soporte de montajes Hono `.basePath().route()` en monorepo para `lint_contracts.ts`), `.github/` (`harness-ci.yml`, `sync-docs.yml`, `CODEOWNERS`, `slice.yml`, `PULL_REQUEST_TEMPLATE.md`) y scripts VE-CORE v2 en `package.json`.
   - Consolidada la documentación viva en Markdown estándar Opción B+C (`project_overview.md`, `architecture.md` con 4 ADRs y diagrama Mermaid, `design_system.md`, `api_spec.md` particionado en 5 archivos bajo `artifacts/architecture/api/`, `CHANGELOG.md` y `CHANGELOG_v1.md`) y eliminados documentos delta y diagramas legados.
@@ -27,8 +42,8 @@ Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Chan
   - Reestructurado el contenedor raíz a `flex-col lg:flex-row lg:items-center` con columna izquierda `min-w-0 flex-1`, `whitespace-nowrap` en eyebrow (`Personal Engineering Suite` y `Obsidian & Crimson`) y subtítulo conciso Anti-Slop, evitando la compresión vertical del `<h1>` y el eyebrow en escritorio.
 - **Contraste Dual Light/Dark en `LiveGamingBadge.tsx` (`apps/web/src/components/live/LiveGamingBadge.tsx`):**
   - Añadidas variantes claras y oscuras nítidas (`bg-emerald-50/90 dark:bg-emerald-950/60`, `text-emerald-900 dark:text-emerald-200`, `text-emerald-700 dark:text-emerald-400`, `text-emerald-950 dark:text-emerald-100`, `bg-emerald-100/80 dark:bg-emerald-900/40`) garantizando legibilidad WCAG en Light Mode.
-- **Aislamiento de Procesos de Test en CI (`package.json`, `.github/workflows/harness-ci.yml`):**
-  - Separados los procesos `bun test ./packages && bun test ./apps` en `package.json` (`test:app` / `test`) y ejecutados vía `bun run check:all` en `harness-ci.yml` para evitar contaminación cruzada de `mock.module()` entre paquetes y `apps/web/tests/api-proxy.test.ts`.
+- **Aislamiento de Procesos de Test (`package.json`, `.github/workflows/harness-ci.yml`):**
+  - Configurados `test:app` (`bun test ./apps`) y `test` (`bun .agents/scripts/run_bun_tool.ts test && bun test ./apps`) ejecutados vía `bun run check:all` dentro del job paralelo `web-harness`.
 
 ---
 

@@ -1,21 +1,30 @@
 # ==============================================================================
 # Notion Rastreador de Entretenimiento - Docker Compose (Dokploy / Production)
 # ==============================================================================
-# Despliegue listo para Dokploy o ejecucion directa con imagenes GHCR pre-compiladas.
-#
 # Uso:
 #   docker compose pull
 #   docker compose up -d
 # ==============================================================================
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   daemon-api:
     image: ${DOCKER_IMAGE_API:-ghcr.io/victoreb13/notion-entertainment-daemon-api:latest}
     build:
-      context: .
-      dockerfile: packages/server/Dockerfile
+      context: ./services/daemon
+      dockerfile: Dockerfile
     container_name: notion-entertainment-daemon-api
+    init: true
     restart: unless-stopped
+    stop_grace_period: 35s
+    logging: *default-logging
+    security_opt:
+      - "no-new-privileges:true"
     ports:
       - "${HOST_PORT_API:-20011}:3001"
     environment:
@@ -23,6 +32,7 @@ services:
       - PORT=3001
       - HOST=0.0.0.0
       - DATABASE_URL=file:/app/data/entertainment.db
+      - COVERS_DIR=/app/data/covers
       - NOTION_TOKEN=${NOTION_TOKEN:-}
       - DB_ID_GAMES=${DB_ID_GAMES:-}
       - DB_ID_MOVIES=${DB_ID_MOVIES:-}
@@ -40,11 +50,15 @@ services:
     networks:
       - entertainment-network
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3001/healthz || bun -e \"fetch('http://127.0.0.1:3001/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\" || exit 1"]
-      interval: 15s
+      test: ["CMD", "/daemon", "-healthcheck"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 120s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   showcase-web:
     image: ${DOCKER_IMAGE_WEB:-ghcr.io/victoreb13/notion-entertainment-showcase-web:latest}
@@ -52,7 +66,12 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     container_name: notion-entertainment-showcase-web
+    init: true
     restart: unless-stopped
+    stop_grace_period: 15s
+    logging: *default-logging
+    security_opt:
+      - "no-new-privileges:true"
     ports:
       - "${HOST_PORT_WEB:-20010}:3000"
     environment:
@@ -66,6 +85,16 @@ services:
         condition: service_healthy
     networks:
       - entertainment-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${PORT:-3000}/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
 networks:
   entertainment-network:

@@ -3,12 +3,12 @@ title: API de Videojuegos
 tipo: api_spec
 estado: activo
 fecha: 2026-12-24
-tags: [proyecto, api-spec, games, entretenimiento, hono, sqlite]
+tags: [proyecto, api-spec, games, entretenimiento, go, sqlite]
 ---
 
 # API de Videojuegos (`/api/games`)
 
-> Controlador: `packages/server/src/controllers/games.controller.ts`. Índice general y esquemas compartidos en [Especificación de API](../api_spec.md).
+> Controlador: `services/daemon/internal/features/games/handler.go`. Índice general y esquemas compartidos en [Especificación de API](../api_spec.md).
 
 ## Modelos
 

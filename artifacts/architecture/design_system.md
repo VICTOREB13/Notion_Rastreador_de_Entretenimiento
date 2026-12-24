@@ -8,7 +8,7 @@ tags: [proyecto, design-system, entretenimiento, ui, ux, tailwind, accesibilidad
 
 # Sistema de Diseño y Tokens UI/UX
 
-> **Living Doc (SSoT Visual):** Referencia vigente de tipografía variable **Allo 1.2.5**, tokens de color y movimiento, arquitectura de componentes (`< 300 LoC`), microinteracciones, microcopy en lenguaje claro, accesibilidad WCAG 2.2 AA y presupuesto DOM para el frontend web.
+> **Living Doc (SSoT Visual):** Referencia vigente de tipografía variable **Allo Friendly**, tokens de color y movimiento, arquitectura de componentes (`< 300 LoC`), microinteracciones, microcopy en lenguaje claro, accesibilidad WCAG 2.2 AA y presupuesto DOM para el frontend web.
 
 ## Tokens
 
@@ -23,7 +23,7 @@ tags: [proyecto, design-system, entretenimiento, ui, ux, tailwind, accesibilidad
   - *Acento TMDB:* `#01B4E4` / variante accesible en claro `#0284C7` (sin acentos violetas o púrpuras).
   - *Estados:* Pendiente `#F59E0B` (Ámbar), En curso `#3B82F6` / `sky-500` (Azul), Completado `#10B981` (Esmeralda).
 
-### 2. Tipografía Variable Allo 1.2.5 (`AlloVariableFriendly.woff2`)
+### 2. Tipografía Variable Allo Friendly (`AlloVariableFriendly.woff2`)
 
 - **Fuente Principal (`--font-allo`):** `apps/web/src/app/fonts/AlloVariableFriendly.woff2` (`164,728` bytes / `160.9 KB`, licencia SIL OFL 1.1 en `OFL.txt`), cargada vía `next/font/local` con `preload: true`, `display: "swap"`, `adjustFontFallback: "Arial"` y `weight: "100 900"`.
 - **Ejes Variables y Carácter:** Eje óptico `opsz` (`9–32`, activado globalmente con `font-optical-sizing: auto`), eje de peso `wght` (`100–900`) y redondez fija Friendly (`50`).
@@ -70,10 +70,10 @@ tags: [proyecto, design-system, entretenimiento, ui, ux, tailwind, accesibilidad
 
 - **Tarjetas Bento (`GameCard.tsx`, `MovieCard.tsx`):** Raíz `<article>` con `.card-action::after`, sin halo radial en cada tarjeta (reservado al Hero), elevación hover de `2px` y zoom `1.03` bajo `@media (hover: hover) and (pointer: fine)` con un solo bloque de transición CSS.
 - **Hero Destacado (`AiRecommendationHero.tsx`):** `SpotlightCard` como `<article>` con `.card-action` en el único `<button>` (`"Ver ficha"`), evitando botones anidados.
-- **Gráfico de Ritmo (`DarkIslandSplineCard.tsx`):** Sin datos ficticios; skeleton de carga, estado vacío honesto, puntos accesibles por teclado (`tabIndex`, `onFocus`/`onBlur`) y toque, `role="tooltip"` con `translate3d` y resumen `sr-only`.
-- **Progreso Segmentado (`SegmentedProgressCard.tsx`):** Una sola barra `role="progressbar"` con `mask-image` segmentado y relleno `scaleX` (ahorro de `19` nodos DOM respecto a segmentos individuales).
+- **Gráfico de Ritmo (`DarkIslandSplineCard.tsx`):** Sin datos ficticios; skeleton de carga, estado vacío honesto, puntos accesibles por teclado (`tabIndex`, `onFocus`/`onBlur`) y toque, `role="tooltip"` con `translate3d`, `role="group"` y resumen `sr-only`.
+- **Progreso Segmentado (`SegmentedProgressCard.tsx`):** Una sola barra `role="progressbar"` con `mask-image` segmentado y relleno `scaleX`.
 - **Modales (`DialogModal.tsx`, `ItemDetailModal.tsx`, `AnalyticsModal.tsx`, `TelemetryModal.tsx`):** Basados en `<dialog>` nativo con `<h2>` en títulos de modal, entrada `220ms` / salida `150ms` vía `--ease-out`, `overscroll-behavior: contain` y `role="alert"` en banners de error.
-- **Selectores (`CustomSelect.tsx`) y Segmentos (`SpringSegmentedControl.tsx`):** Popover nativo con `transform-origin` consciente del ancla y `@starting-style` (`180ms` entrada / `140ms` salida); píldora segmentada con `220ms var(--ease-out)` sin rebote ni deformación.
+- **Selectores (`CustomSelect.tsx`) y Segmentos (`SpringSegmentedControl.tsx`):** Popover nativo con renderizado perezoso de opciones (`{isOpen && ...}`), `transform-origin` consciente del ancla y `@starting-style` (`180ms` entrada / `140ms` salida); píldora segmentada con `220ms var(--ease-out)` sin rebote ni deformación.
 - **Desacople RPC (`apps/web/src/lib/api.ts`):** Cliente `fetch()` nativo tipado con `types.ts`, soporte `all=true` para evitar truncamientos, invalidación SSE de `["game"]` y `["movie"]` en `hooks.ts`, y validación `safeExternalUrl` (`http:` / `https:`).
 
 ### 4. Directiva Anti-Slop de Microcopy (Plain Language)

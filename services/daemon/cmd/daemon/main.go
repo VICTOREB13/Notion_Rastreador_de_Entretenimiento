@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -70,7 +73,34 @@ func (a moviesSyncAdapter) SyncMovies(ctx context.Context, force bool) (movies.M
 	}, err
 }
 
+func healthzEndpoint() string {
+	raw := strings.TrimSpace(os.Getenv("PORT"))
+	port := 3001
+	if p, err := strconv.Atoi(raw); err == nil && p > 0 && p <= 65535 {
+		port = p
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d/healthz", port)
+}
+
+func probeHealthz(endpoint string) int {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(endpoint)
+	if err != nil {
+		return 1
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusOK {
+		return 0
+	}
+	return 1
+}
+
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz and exit")
+	flag.Parse()
+	if *healthcheck {
+		os.Exit(probeHealthz(healthzEndpoint()))
+	}
 	if err := run(); err != nil {
 		slog.Error("daemon_exited_with_error", "error", err)
 		os.Exit(1)
@@ -246,6 +276,9 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http_shutdown_error", "error", err)
 	}
+	ckptCtx, ckptCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	_, _ = db.ExecContext(ckptCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
+	ckptCancel()
 	logger.Info("daemon_stopped")
 	select {
 	case err := <-srvErrCh:

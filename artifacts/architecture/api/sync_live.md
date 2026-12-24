@@ -8,19 +8,19 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 
 # API de Live, Sincronización y Eventos SSE
 
-> Controladores: `live.controller.ts`, `sync.controller.ts` y `events.controller.ts` en `packages/server/src/controllers/`. Índice general en [Especificación de API](../api_spec.md).
+> Controladores: `services/daemon/internal/features/live/handler.go`, `services/daemon/internal/features/sync/handler.go` y `services/daemon/internal/features/events/handler.go`. Índice general en [Especificación de API](../api_spec.md).
 
 ## Modelos
 
 - **`LiveStatus` (`game_sessions`):** `{ isPlaying: boolean, game: { id, title, steamAppId, coverUrl?, sessionStartedAt?, sessionMinutes? } | null, debounceStatus: { inGracePeriod: boolean, gracePeriodRemainingSeconds: number } }`.
-- **`SyncReport`:** Estadísticas agregadas por entidad (`games`, `movies`, `timestamp`) para sincronización bidireccional Notion ⇄ SQLite/Steam.
-- **`SSEEvent`:** Eventos `text/event-stream` emitidos a todos los clientes registrados en `clients` (`connected`, `catalog_updated`, `enrichment_progress`, `ping` cada 10s).
+- **`SyncReport`:** Estadísticas agregadas por entidad (`games`, `movies`, `timestamp`) serializadas bajo `SyncCoordinator` (`services/daemon/internal/features/sync/coordinator.go`).
+- **`SSEEvent`:** Eventos `text/event-stream` emitidos a todos los clientes suscritos al hub (`connected`, `catalog_updated`, `enrichment_progress`, `ping` cada 10s).
 
 ## Endpoints
 
 ### GET /api/live/status
 
-- **Descripción:** Expone el estado actual de actividad de juego en Steam en vivo (`steamLiveService.getStatus()`) para activar el badge `LiveGamingBadge` y reflejar sesiones en curso.
+- **Descripción:** Expone el estado actual de actividad de juego en Steam en vivo (`live.Service.Status()`) para activar el badge `LiveGamingBadge` y reflejar sesiones en curso.
 - **Respuesta `200 OK`:**
 ```json
 {
@@ -46,7 +46,7 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 
 ### POST /api/live/check
 
-- **Descripción:** Ejecuta una comprobación forzada e inmediata del estado de actividad en vivo contra Steam Web API (`steamLiveService.check()`).
+- **Descripción:** Ejecuta una comprobación forzada e inmediata del estado de actividad en vivo contra Steam Web API (`live.Service.Check()`).
 - **Respuesta `200 OK`:**
 ```json
 {
@@ -68,7 +68,7 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 
 ### POST /api/sync/trigger
 
-- **Descripción:** Dispara manualmente el empuje desde Steam y sesiones locales SQLite hacia Notion SSoT (`steamToNotionSyncService.syncSteamToNotion()`), incluyendo horas acumuladas, promoción `"Por Jugar" -> "Jugando"` y páginas `steam-auto-*`, seguido del enriquecimiento de metadatos de películas (`notionMetadataEnricherService.enrichMovies()`).
+- **Descripción:** Dispara manualmente el empuje serializado (`SyncCoordinator.TriggerFull`) desde Steam y sesiones locales SQLite hacia Notion SSoT (`SteamPushService.SyncSteamToNotion`), incluyendo horas acumuladas, promoción `"Por Jugar" -> "Jugando"` y páginas `steam-auto-*`, seguido del enriquecimiento de metadatos de películas (`MovieMetadataService.EnrichMovies`).
 - **Respuesta `200 OK`:**
 ```json
 {
@@ -94,11 +94,11 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
   }
 }
 ```
-- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "..." } }`).
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "Error al ejecutar la sincronización manual." } }`).
 
 ### POST /api/sync/notion
 
-- **Descripción:** Dispara manualmente la reconciliación autoritativa desde Notion (SSoT) hacia SQLite local para videojuegos y películas (incluyendo lectura de bloques de reseñas, caché de portadas S3 y tolerancia por ítem) y emite el evento SSE `catalog_updated` (`source: "notion_sync"`) únicamente cuando `updated + created + deleted > 0`. Ejecuta `forceFullSync: true` por defecto salvo que el body indique explícitamente `false`.
+- **Descripción:** Dispara manualmente la reconciliación autoritativa serializada (`SyncCoordinator.SyncAllNotion`) desde Notion (SSoT) hacia SQLite local para videojuegos y películas (incluyendo reintento de empujes pendientes `retryPending`, lectura de bloques de reseñas, caché de portadas S3 y tolerancia por ítem). `NotionSyncService` emite el evento SSE `catalog_updated` (`entity`, `updated`, `created`, `deleted`) cuando `updated + created + deleted > 0`. Ejecuta `forceFullSync: true` por defecto salvo que el body indique explícitamente `false`.
 - **Request Body (JSON, opcional):** `{ "forceFullSync"?: boolean }` (default `true`).
 - **Respuesta `200 OK`:**
 ```json
@@ -114,8 +114,8 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
       "blocksRead": 24,
       "errors": 0,
       "gamesProcessed": 117,
-      "gamesCreated": 0,
       "gamesUpdated": 117,
+      "gamesCreated": 0,
       "gamesDeleted": 0,
       "durationMs": 950
     },
@@ -127,8 +127,8 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
       "blocksRead": 12,
       "errors": 0,
       "moviesProcessed": 45,
-      "moviesCreated": 0,
       "moviesUpdated": 45,
+      "moviesCreated": 0,
       "moviesDeleted": 0,
       "durationMs": 420
     },
@@ -136,12 +136,12 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
   }
 }
 ```
-- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "..." } }`).
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "Error al sincronizar con Notion." } }`).
 - **Respuesta `200 OK` sin credenciales Notion configuradas:** `{ "success": true, "skipped": true, "message": "Sincronización omitida: Notion no está configurado.", "data": { "games": {}, "movies": {}, "timestamp": "..." } }`.
 
 ### GET /api/events
 
-- **Descripción:** Canal Server-Sent Events (SSE) para notificaciones reactivas en tiempo real hacia el cliente web. Mantiene la conexión abierta con un latido periódico (`ping`) cada 10 segundos y libera el recurso en `stream.onAbort`.
+- **Descripción:** Canal Server-Sent Events (SSE) gestionado por `events.Hub` para notificaciones reactivas en tiempo real hacia el cliente web. Mantiene la conexión abierta con un latido periódico (`ping`) cada 10 segundos y libera el recurso al cerrarse el contexto del request.
 - **Cabeceras de respuesta:** `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`.
 - **Eventos emitidos:**
   - `connected`: handshake inicial `{ "status": "connected", "clientId": "...", "timestamp": "..." }`.

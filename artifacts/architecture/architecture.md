@@ -1,10 +1,10 @@
 ---
 title: Arquitectura del Sistema
 tipo: arquitectura
-stack_pack: stack-enterprise
+stack_pack: stack-go
 estado: activo
 fecha: 2026-12-24
-tags: [proyecto, arquitectura, entretenimiento, monolito-modular, vsa, bun, hono, sqlite, nextjs]
+tags: [proyecto, arquitectura, entretenimiento, monolito-modular, vsa, go, sqlite, nextjs]
 ---
 
 # Arquitectura del Sistema: Notion Rastreador de Entretenimiento
@@ -15,13 +15,12 @@ tags: [proyecto, arquitectura, entretenimiento, monolito-modular, vsa, bun, hono
 
 ### Stack Oficial
 
-- **Stack Pack Activo:** `stack-enterprise`
-- **Lenguaje y Runtime:** TypeScript sobre **Bun** (ejecución de servidor, gestión de workspace y suite de pruebas nativa).
-- **API y RPC:** **Hono** con validación **Zod** y exportación de `AppType` para RPC tipado de extremo a extremo.
-- **Persistencia Local-First:** **SQLite** embebido (`file:./data/entertainment.db`) administrado por **Prisma ORM** en modo WAL (`PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 15000`).
-- **Frontend Showcase Web:** **Next.js** (App Router), **React**, **Tailwind CSS**, **TanStack Query**, **Motion** y **Lucide React**. Incluye un reverse proxy dinámico catch-all (`apps/web/src/app/api/[...path]/route.ts`) para streaming Server-Sent Events (SSE) y respuestas resilientes 502/503 con rewrites en modo `fallback`.
-- **Integraciones Externas:** **Notion REST API** (Headless CMS y SSoT), **Steam Web API** y Store API, **RAWG API**, **TMDB API**, **Wikipedia OpenSearch API**, **HowLongToBeat** y **Google Gemini** (`@google/genai`).
-- **Despliegue y Contenedores:** **Docker Compose** y **Dokploy** con imágenes precompiladas en **GHCR**, volumen persistente `./data:/app/data` y publicación automática en tags `v*`.
+- **Stack Pack Activo:** `stack-go` (backend daemon en Go puro) acompañado de `apps/web` como vitrina web standalone (`stack-enterprise`).
+- **Daemon API (`services/daemon`):** **Go puro (`CGO_ENABLED=0`)** con `net/http` (`ServeMux` con patrones de verbo), logs estructurados JSON (`log/slog`), compilación estática (`-trimpath -ldflags="-s -w"`), sonda nativa `-healthcheck` y *checkpoint* WAL en cierre ordenado.
+- **Persistencia Local-First:** **SQLite** embebido (`file:/app/data/entertainment.db` en Docker) operado mediante **`modernc.org/sqlite`** (cero CGO), pragmas estrictos en modo WAL (`busy_timeout=15000`, `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=on`, `txlock=immediate`), `SetMaxOpenConns(1)` y migraciones SQL embebidas (`go:embed`).
+- **Vitrina Web (`apps/web`):** **Next.js** (App Router, `output: "standalone"`), **React**, **Tailwind CSS**, **TanStack Query**, **Lucide React** y tipografía variable **Allo Friendly** (`AlloVariableFriendly.woff2`). Incluye un reverse proxy dinámico catch-all (`apps/web/src/app/api/[...path]/route.ts`) para streaming Server-Sent Events (SSE), reintentos idempotentes y respuestas resilientes 502/503 (sin `rewrites` estáticos en `next.config.mjs`).
+- **Integraciones Externas:** **Notion REST API** (Headless CMS y SSoT), **Steam Web API** y Store API, **RAWG API**, **TMDB API**, **Wikipedia OpenSearch API**, **HowLongToBeat** y **Google Gemini** vía REST (`net/http`).
+- **Despliegue y CI/CD:** **Docker Compose** y **Dokploy** con imagen `FROM scratch` para el daemon y **Bun** Alpine standalone no-root para la vitrina (cero Node en contenedores), contextos mínimos `.dockerignore`, workflows paralelos (`go-daemon` + `web-harness` en CI; `go_quality` / `web_quality` -> `build_daemon` / `build_web` -> `github_release` en release) con caché de Go, Bun, Next.js y Buildx en GHCR.
 
 ### Diagrama de Contenedores e Integraciones
 
@@ -32,62 +31,72 @@ flowchart LR
         NOTION["Notion Headless CMS (SSoT)"]
         TMDB["TMDB & Wikipedia"]
         HLTB["HowLongToBeat"]
-        AI["IA (Gemini activo; Groq/DeepSeek/Ollama propuestos)"]
+        AI["IA (Gemini REST; Groq/DeepSeek/Ollama propuestos)"]
     end
 
-    subgraph MONO["Monolito Modular (Bun Workspace)"]
-        subgraph WEB["apps/web (Next.js Showcase)"]
-            UI["Bento UI & Filtros 2 Niveles"]
+    subgraph MONO["Monolito Modular (Go Daemon + Web Standalone)"]
+        subgraph WEB["apps/web (Next.js Standalone / Bun Alpine)"]
+            UI["Vitrina Allo Friendly & Filtros 2 Niveles"]
             PROXY["Reverse Proxy Catch-All & SSE"]
         end
 
-        subgraph SRV["packages/server (Daemon API)"]
-            HONO["Controladores Hono RPC (/api/*)"]
-            SCHED["DaemonScheduler & Sync Services"]
-            SSE["Stream SSE (/api/events)"]
-        end
-
-        subgraph DB["packages/database (Local-First)"]
-            PRISMA["Repositorios Prisma ORM"]
+        subgraph SRV["services/daemon (Go Puro / scratch)"]
+            HTTP["Handlers net/http (/api/*, /healthz)"]
+            COORD["SyncCoordinator & Scheduler"]
+            SSE["Hub SSE (/api/events)"]
+            MEDIA["CoverCache (COVERS_DIR)"]
+            REPO["Adapters SQLite (modernc.org/sqlite)"]
             SQLITE[("SQLite WAL (entertainment.db)")]
         end
     end
 
-    STEAM --> SCHED
-    NOTION <-->|"Sync Bidireccional (Delta + Push)"| SCHED
-    TMDB --> SCHED
-    HLTB --> SCHED
-    AI <--> SCHED
+    STEAM --> COORD
+    NOTION <-->|"Sync Notion-First (Lookback + Push)"| COORD
+    TMDB --> COORD
+    HLTB --> COORD
+    AI <--> COORD
 
-    SCHED --> PRISMA
-    HONO --> PRISMA
-    PRISMA --> SQLITE
+    COORD --> REPO
+    COORD --> MEDIA
+    HTTP --> REPO
+    HTTP --> MEDIA
+    REPO --> SQLITE
 
-    SCHED --> SSE
+    COORD --> SSE
     UI <--> PROXY
-    PROXY <-->|"Hono RPC / HTTP"| HONO
+    PROXY <-->|"HTTP / JSON"| HTTP
     SSE -->|"EventStream"| PROXY
 ```
 
 ### Jerarquía Modular
 
 ```text
-MODULAR MONOLITH (Nivel Macro: Monorepo y Despliegue Unificado)
-├── packages/database/       [Esquema Prisma, cliente SQLite WAL y repositorios]
-├── packages/server/         [Daemon HTTP, schedulers, clientes externos y servicios]
-│   └── src/controllers/     [Nivel Meso: Slices por dominio]
-│       ├── games / movies / analytics / enrich
-│       └── sync / settings / live / events / backup
-└── apps/web/                [Showcase Web Next.js]
-    ├── src/app/api/[...path]/route.ts  [Reverse proxy dinámico + SSE]
-    └── src/components/      [Nivel Micro: Componentes < 300 LoC]
+MODULAR MONOLITH (Nivel Macro: Despliegue Unificado con 2 Contenedores)
+├── services/daemon/                  [Daemon HTTP Go puro (CGO_ENABLED=0)]
+│   ├── cmd/daemon/                   [main.go (-healthcheck, WAL checkpoint), main_test.go]
+│   ├── Dockerfile                    [Multi-stage golang-alpine -> scratch]
+│   └── internal/
+│       ├── config/                   [Carga y sanitización de entorno]
+│       ├── domain/                   [Entidades, DTOs, normalizer, media Notion]
+│       ├── ports/                    [Interfaces de repositorios, clientes y eventos]
+│       ├── platform/                 [httpx (ReadinessGate, CORS, Logger) y scheduler]
+│       ├── adapters/                 [sqlite, notion, steam, metadata, ai, media]
+│       └── features/                 [Nivel Meso: Vertical Slices VSA]
+│           ├── games / movies / analytics / backup
+│           └── enrich / events / live / media / settings / sync
+└── apps/web/                         [Vitrina Web Next.js Standalone]
+    ├── Dockerfile                    [Multi-stage bun-alpine -> bun-alpine no-root]
+    ├── src/app/api/[...path]/route.ts [Reverse proxy dinámico + SSE]
+    ├── src/app/fonts/                [AlloVariableFriendly.woff2 + OFL.txt]
+    ├── src/lib/                      [api.ts fetch nativo tipado, types.ts, hooks.ts]
+    └── src/components/               [Nivel Micro: Componentes < 300 LoC]
         ├── brand / catalog / detail / analytics
         └── layout / live / settings / ui
 ```
 
-- **Nivel Macro (Monolito Modular):** Tres paquetes cohesivos (`@repo/database`, `@repo/server`, `@repo/web`) sin sobrecoste de red ni microservicios innecesarios.
-- **Nivel Meso (Slices por Dominio):** Casos de uso encapsulados por dominio con contratos documentados en [Especificación de API](./api_spec.md) y pruebas automatizadas por paquete/dominio.
-- **Nivel Micro (Componentes y Controladores):** Separación estricta entre controladores HTTP (`*.controller.ts`), validadores Zod, servicios puros (`*.service.ts`), repositorios y componentes React atómicos.
+- **Nivel Macro (Monolito Modular):** Dos unidades cohesivas (`services/daemon` y `apps/web`) coordinadas vía `docker-compose.yml` sin microservicios superfluos ni acoplamiento de paquetes TypeScript del backend.
+- **Nivel Meso (Slices VSA):** Casos de uso encapsulados por dominio con contratos documentados en [Especificación de API](./api_spec.md) y suites co-localizadas (`*_test.go` y `apps/web/tests/`).
+- **Nivel Micro (Hexagonal + Componentes):** Separación estricta entre handlers HTTP (`handler.go`), esquemas de validación (`schema.go`), servicios puros, puertos (`internal/ports`), adaptadores (`internal/adapters`) y componentes React atómicos.
 - **Presupuesto de Líneas de Código:** Máximo **300 LoC** en componentes y slices de dominio; máximo **500 LoC** en general.
 
 ---
@@ -98,45 +107,41 @@ MODULAR MONOLITH (Nivel Macro: Monorepo y Despliegue Unificado)
 
 #### Invariantes Rectores
 
-- **Inversión de Dependencias (DIP):** Los servicios de aplicación dependen de interfaces abstractas de integración y repositorio, desacoplando la lógica de negocio del proveedor HTTP o SDK concreto.
-- **Local-First & Offline Resilience:** La persistencia primaria reside en SQLite embebido (`entertainment.db`); la interfaz continúa operando aun ante caídas temporales de Notion, Steam o TMDB.
-- **Zero-Overwrite (Protección de Candados):** Las propiedades curadas manualmente por el usuario o en estados terminales (`Jugado`, `Vista`) están protegidas contra sobreescrituras de procesos automáticos.
-- **Fuzzy Deduplication & Anti-Split-Brain:** Normalización con `cleanGameTitle(title)` (idempotente: elimina marcas registradas, sufijos de plataforma y puntuación redundante) y similitud `computeSimilarityRatio(a, b)` (coeficiente Dice/Levenshtein, umbral `>= 0.85`) para reconciliar títulos entre Steam, TMDB y Notion sin duplicarlos.
+- **Inversión de Dependencias (DIP):** Los slices de `internal/features` dependen únicamente de interfaces definidas en `internal/ports`, aislando el dominio de SQLite, Notion, Steam, TMDB, RAWG, HLTB, Wikipedia y Gemini.
+- **Local-First & Offline Resilience:** La persistencia primaria reside en SQLite embebido (`entertainment.db`) con caché local de portadas en `COVERS_DIR`; la vitrina continúa operando aun ante caídas temporales de servicios externos.
+- **Notion como SSoT & Exclusión de Pendientes:** `SyncCoordinator` serializa pull/push con un semáforo cancelable por contexto; las filas con `pendingPush = 1` jamás se sobrescriben antes de confirmar su push hacia Notion.
+- **Fuzzy Deduplication & Anti-Split-Brain:** Normalización con `CleanGameTitle` (idempotente) y similitud de títulos para reconciliar registros entre Steam, TMDB y Notion sin duplicarlos.
 - **Exclusividad Local de IA:** Las propiedades inferidas por IA (`vibeTags`, `personalizedPitch`, `thematicTropes`, `completionEstimateWeeks`) se almacenan exclusivamente en `ai_enrichments` en SQLite; Notion jamás recibe columnas de IA.
 
-#### Puertos de Integración Externa (Driven Ports)
+#### Puertos de Integración Externa (`internal/ports/external.go`)
 
 | Puerto | Contrato Principal | Propósito |
 | :--- | :--- | :--- |
-| `INotionSyncClient` | `fetchModifiedPages`, `fetchAllPages`, `createPage`, `updatePageProperties`, `queryDatabase` | Lectura delta por `last_edited_time` y mutaciones atómicas sobre Notion REST API. |
-| `ISteamClient` | `getOwnedGames`, `getPlayerSummary`, `getAppDetails` | Biblioteca de juegos, actividad en vivo (`gameid`, `gameextrainfo`), portadas y géneros. |
-| `ITmdbClient` | `searchMovie`, `getMovieDetails` | Búsqueda de metadatos, pósters y sinopsis cinematográficas en español. |
-| `IWikipediaClient` | `searchArticleUrl` | Localización de enlaces canónicos en Wikipedia OpenSearch. |
-| `IHltbClient` | `searchDuration` | Estimaciones de duración principal (`hltbMain`) y completista (`hltbCompletionist`). |
-| `IAiProvider` | `generateEnrichment`, `testConnection` | Contrato polimórfico de inferencia IA (`AiPromptPayload` -> `AiEnrichmentResult`). Implementación activa: `IGeminiEnricher` / `GeminiClient` con salida JSON estructurada. |
+| `NotionClient` | `FetchModifiedPages`, `FetchAllPages`, `FetchPageBlocks`, `CreatePage`, `UpdatePage` | Lectura delta por `last_edited_time`, extracción de bloques de reseñas y mutaciones sobre Notion REST API. |
+| `SteamClient` | `GetOwnedGames`, `GetPlayerSummary`, `GetAppDetails` | Biblioteca de juegos, actividad en vivo (`gameid`, `gameextrainfo`), portadas y géneros. |
+| `TmdbClient` | `SearchMovie`, `GetMovieDetails` | Búsqueda de metadatos, pósters y sinopsis cinematográficas en español. |
+| `RawgClient` | `SearchGame` | Metadatos complementarios de videojuegos. |
+| `WikipediaClient` | `SearchArticleURL` | Localización de enlaces canónicos en Wikipedia OpenSearch. |
+| `HltbClient` | `SearchDuration` | Estimaciones de duración principal (`hltbMain`) y completista (`hltbCompletionist`). |
+| `GeminiClient` | `GenerateEnrichment`, `TestConnection` | Inferencia REST estructurada en JSON (`responseMimeType: "application/json"`). |
+| `CoverCache` | `EnsureLocal`, `Resolve` | Descarga segura con nombres SHA-256 en `COVERS_DIR` y detección de expiración S3. |
 
-#### Puertos de Repositorio (SQLite / Prisma)
+#### Puertos de Repositorio (`internal/ports/repositories.go`)
 
 | Repositorio | Operaciones Clave |
 | :--- | :--- |
-| `IGameRepository` | `findById`, `findByNotionPageId`, `findBySteamAppId`, `findByCleanTitle`, `upsert`, `list`, `updatePlaytime`, `updateStatus` |
-| `IMovieRepository` | `findById`, `findByNotionPageId`, `findByTmdbId`, `upsert`, `list`, `updateStatus` |
-| `ISessionRepository` | `findActiveSession`, `startSession`, `closeSession`, `getRecentSessions` |
-| `IDailyPlaytimeRepository` | `recordPlaytime`, `getTimeSeries` |
-| `IAiSettingsRepository` | `getSettings`, `updateSettings` (con `upsert` atómico sobre `id: "default"`) |
-| `IAiEnrichmentRepository` | `findByTarget`, `findManyByTargets` (batch anti-N+1), `getParsedEnrichment`, `upsert` |
+| `GameRepo` | `FindByID`, `FindByNotionPageID`, `FindBySteamAppID`, `FindByCleanTitle`, `Upsert`, `List`, `Delete`, `MarkPendingPush` |
+| `MovieRepo` | `FindByID`, `FindByNotionPageID`, `FindByTmdbID`, `Upsert`, `List`, `Delete` |
+| `SessionRepo` | `FindActiveSession`, `StartSession`, `CloseSession`, `GetRecentSessions` |
+| `DailyPlaytimeRepo` | `RecordPlaytime`, `GetTimeSeries` |
+| `AiSettingsRepo` | `GetSettings`, `UpdateSettings` (upsert atómico sobre `id = "default"`) |
+| `AiEnrichmentRepo` | `FindByTarget`, `FindManyByTargets` (batch anti-N+1), `Upsert` |
+| `AnalyticsRepo` / `BackupRepo` | Agregaciones de métricas/rachas y volcado JSON completo con credenciales enmascaradas |
 
-#### Servicios Núcleo y Costuras de Flujo de Datos
+#### Pipeline de CI/CD Paralelo
 
-- **`NotionSyncService`:** Ejecuta el sondeo incremental (`last_edited_time`) y la reconciliación completa (`forceFullSync`) actualizando SQLite sin alterar candados manuales.
-- **`SteamLiveService` & `PlaytimeTrackerService`:** Monitorean `GetPlayerSummaries` cada 60 segundos con debounce de gracia de 3 minutos; abren/cierran `game_sessions`, acumulan `daily_playtime`, promueven `"Por Jugar" -> "Jugando"` y disparan push inmediato hacia Notion.
-- **`SteamToNotionSyncService`:** Reconcilia horas acumuladas y estados locales/Steam hacia Notion, incluyendo registros `steam-auto-*`.
-- **`DaemonScheduler`:** Coordina la sincronización bootstrap diferida al arrancar y los ciclos periódicos bidireccionales.
-
-Flujos principales:
-1. **Ingesta Notion -> Local:** `Notion REST API` -> `INotionSyncClient` -> `NotionSyncService` -> `IGameRepository`/`IMovieRepository` -> `SQLite` -> evento SSE `catalog_updated`.
-2. **Monitor en Vivo Steam -> Local & Notion:** `Steam Web API` -> `ISteamClient` -> `SteamLiveService` -> `ISessionRepository` + `IDailyPlaytimeRepository` -> `SteamToNotionSyncService` -> `/api/live/status`.
-3. **Pipeline de Enriquecimiento IA:** `Game`/`Movie` -> `geminiEnricherService` -> `IAiProvider` -> `IAiEnrichmentRepository` (caché SQLite) -> Showcase Web.
+- **CI (`harness-ci.yml`):** Dos jobs paralelos con caché independiente — `go-daemon` (`go vet`, `go test -count=1 ./...`, build estático Linux) y `web-harness` (`bun install --frozen-lockfile`, `bun run check:all`, `bun run typecheck`, `bun run web:build`).
+- **Release (`release.yml`):** `go_quality` y `web_quality` (extracción determinista de notas desde `artifacts/CHANGELOG.md`) en paralelo -> `build_daemon` y `build_web` en paralelo (GHCR `linux/amd64`, caché `type=gha` con `scope=daemon` y `scope=web`, tag `latest` restringido a tags estables sin `alpha`/`beta`/`rc`) -> `github_release` sin checkout adicional.
 
 ---
 
@@ -145,43 +150,39 @@ Flujos principales:
 - **Estado:** Aceptado e implementado.
 - **Contexto:** Los cambios locales de tiempo jugado y estado (`"Jugando"`) sobrescribían `lastSyncAt`, provocando que el guardia anti-loop descartara ediciones reales hechas en Notion. Además, Notion trunca `last_edited_time` a precisión de minuto (`:00.000Z`), omitiendo ediciones dentro del mismo minuto.
 - **Decisión:**
-  - `gameRepository.updatePlaytime()` y `updateStatus()` no contaminan `lastSyncAt` en escrituras puramente locales; `lastSyncAt` solo se actualiza con `page.lastEditedTime` al reconciliar con Notion.
-  - `NotionSyncService` aplica un **lookback de 2 minutos (`120_000 ms`)** sobre `last_edited_time` y comparación estructural (`hasGameNotionDiff` / `hasMovieNotionDiff`) para detectar cambios dentro del mismo minuto.
-  - Serialización/mutex entre `syncGameToNotion(gameId)` (push inmediato al abrir/cerrar sesión Steam) y `syncSteamToNotion()` (push periódico o manual), usando fusión `Math.max` de horas locales y reconciliación de páginas `steam-auto-*`.
-  - `DaemonScheduler.runBidirectionalSyncCycle()` ejecuta Pull desde Notion seguido de Push desde Steam/SQLite; `POST /api/sync/notion` usa `forceFullSync: true` por defecto salvo que el caller envíe `false`.
-  - El botón **`Sync Notion`** en el header ejecuta explícitamente el flujo **Pull (Notion SSoT) -> Push (Web/Steam)**.
+  - Las escrituras locales de tiempo/estado no contaminan `lastSyncAt`; `lastSyncAt` solo avanza con `page.LastEditedTime` confirmado por Notion.
+  - `NotionSyncService` aplica un **lookback de 2 minutos** sobre `last_edited_time`, comparación estructural (`hasGameDiff` / `hasMovieDiff`), lectura bajo demanda de bloques (`blocks.children`) para reseñas vacías y respeto al flag `pendingPush`.
+  - `SyncCoordinator` serializa con un semáforo cancelable todas las operaciones entre `SyncGames`, `SyncMovies`, `SyncAllNotion`, `SyncSteamToNotion`, `SyncSingleGameToNotion`, `EnrichMovies` y `TriggerFull`.
+  - `POST /api/sync/notion` ejecuta `forceFullSync: true` por defecto salvo que el caller envíe `false`; el botón **`Sync Notion`** ejecuta Pull (Notion SSoT) -> Push (Web/Steam).
 
-### ADR-002: Resiliencia Docker y SQLite para Discos Lentos
+### ADR-002: Resiliencia Docker, `scratch` y SQLite para Discos Lentos
 
 - **Estado:** Aceptado e implementado.
-- **Contexto:** En hosts con HDD o inicialización lenta del volumen `./data`, el contenedor del servidor fallaba antes de que `prisma db push` o los locks de SQLite se liberaran, generando errores de arranque y `ECONNREFUSED` en el proxy web.
+- **Contexto:** En hosts con HDD o inicialización lenta del volumen `./data`, el contenedor anterior sufría fricción con locks de SQLite y tiempos de arranque prolongados; al migrar a `FROM scratch`, desaparecen shell, `wget` y herramientas externas para healthchecks.
 - **Decisión:**
-  - Configurar `PRAGMA journal_mode = WAL` y `PRAGMA busy_timeout = 15000` en el cliente SQLite.
-  - Implementar `waitForDatabase()` con backoff exponencial (`2s..15s`) y validación de esquema (`requireSchema` con verificación de tabla `games`).
-  - Levantar el servidor HTTP inmediatamente manteniendo la compuerta `databaseReady = false`: `GET /healthz` y `/api/*` devuelven `503` con `status: "waiting_for_db"` hasta que la base esté operativa, evitando abortar el proceso.
-  - Configurar `docker-entrypoint.sh` con hasta 20 reintentos de `prisma db push` y ampliar en `docker-compose.yml` el healthcheck (`start_period: 120s`, `retries: 12`).
-  - Reintentar en el reverse proxy de Next.js las peticiones idempotentes (`GET`/`HEAD`) ante respuestas transitorias `ECONNREFUSED`/`502`/`503`.
+  - Activar pragmas WAL estrictos (`busy_timeout=15000`, `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=on`, `txlock=immediate`) y conexión única (`SetMaxOpenConns(1)`).
+  - Levantar `net/http` inmediatamente detrás de `ReadinessGate`: `GET /healthz` y `/api/*` devuelven `503` con `status: "waiting_for_db"` mientras `WaitForDatabase` reintenta con backoff exponencial (`2s..15s`).
+  - Incorporar el flag `-healthcheck` directamente en `services/daemon/cmd/daemon/main.go` (sonda HTTP local a `127.0.0.1:<PORT>/healthz` con timeout `3s`, antes de inicializar `slog`, config o SQLite) para el `HEALTHCHECK` en `FROM scratch` y `docker-compose.yml`.
+  - Ejecutar `PRAGMA wal_checkpoint(TRUNCATE);` con timeout de `3s` durante el cierre ordenado antes de cerrar SQLite (`stop_grace_period: 35s`).
+  - Endurecer `docker-compose.yml` con `init: true`, `security_opt: ["no-new-privileges:true"]`, rotación `json-file` (`10m` x `3`), límites de memoria y reintentos idempotentes (`GET`/`HEAD`) en el reverse proxy web.
 
 ### ADR-003: Plataforma Web Moderna y Presupuesto DOM
 
 - **Estado:** Aceptado e implementado.
-- **Contexto:** Las abstracciones manuales de modales (`modalStack`, bloqueo de `document.body.style.overflow`), listeners continuos de scroll y menús desplegables fuera de Top Layer degradaban accesibilidad, fluidez y mantenibilidad.
+- **Contexto:** Las abstracciones manuales de modales, listeners continuos de scroll, menús desplegables fuera de Top Layer y el acoplamiento RPC con el backend degradaban accesibilidad, bundle size y mantenibilidad.
 - **Decisión:**
-  - Adoptar **`<dialog>` nativo** en Top Layer (`showModal()`, `useId()`, `closedby`, `overscroll-behavior: contain`, `@starting-style` + `allow-discrete`) unificando `DialogModal` e `ItemDetailModal`.
-  - Promover los menús de `CustomSelect` a **`popover="auto"`** con **CSS Anchor Positioning** (`anchorName`, `positionAnchor`, `position-area: block-end span-inline-end`) y respaldo `@supports`.
-  - Sincronizar el tema dual mediante **`color-scheme: light dark`**, exportación `Viewport`, **View Transitions** circulares (`--vt-x`, `--vt-y`, `--vt-r`) retirando `.vt-active` en `transition.finished`, y scrollbars W3C (`scrollbar-color`, `scrollbar-width: thin`).
-  - Usar raíz semántica **`<article>`** con botón estirado `.card-action::after` + `:has(.card-action)`, landmark **`<search>`**, centinela **`IntersectionObserver`** en `ScrollToTop`, capa GPU `body::before`, `toSorted()` y `decoding="async"`.
-  - Mantener el presupuesto DOM en **`< 800` nodos óptimo** y **`< 1400` nodos fatal** (referencia medida: **443 nodos** en shell estático; **1,006 nodos** con 12 tarjetas + Hero).
+  - Desacoplar `apps/web` de dependencias RPC del servidor usando `fetch()` nativo tipado (`apps/web/src/lib/api.ts`) y tipos locales (`types.ts`).
+  - Adoptar **`<dialog>` nativo** en Top Layer (`DialogModal`, `ItemDetailModal`), **`popover="auto"`** con **CSS Anchor Positioning** en `CustomSelect`, **`color-scheme: light dark`** con View Transitions circulares, tarjetas `<article>` con `.card-action::after`, landmark `<search>`, `IntersectionObserver` en `ScrollToTop`, `toSorted()` y `decoding="async"`.
+  - Mantener el presupuesto DOM en **`< 800` nodos óptimo** y **`< 1400` nodos fatal**.
 
 ### ADR-004: Arquitectura Multi-Proveedor de IA Soberana
 
 - **Estado:** Propuesto (roadmap futuro; actualmente **Google Gemini** permanece como proveedor único activo por defecto).
-- **Contexto:** Aunque Google Gemini cubre el enriquecimiento en español con alta calidad, existen escenarios que requieren inferencia 100% offline/privada (**Ollama** local), ultra-baja latencia (**Groq**), optimización de costos (**DeepSeek**) y conmutación automática ante errores de cuota o red.
+- **Contexto:** Aunque Google Gemini cubre el enriquecimiento en español con alta calidad, existen escenarios que requieren inferencia offline/privada (**Ollama** local), ultra-baja latencia (**Groq**), optimización de costos (**DeepSeek**) y conmutación automática ante errores de cuota o red.
 - **Decisión propuesta:**
-  - Aprovechar el esquema ya preparado en Prisma (`AiSettings` con `activeProvider`, `geminiApiKey`, `deepseekApiKey`, `groqApiKey`, `ollamaBaseUrl`, `selectedModel`, `temperature`; y `AiEnrichment` con `provider`, `modelUsed`, `rawResponse`).
-  - Introducir el patrón **Adapter & Factory** mediante la interfaz `IAiProviderClient` (`providerId`, `generateEnrichment`, `testConnection`) y `AiProviderFactory`, implementando adaptadores `GeminiClient`, `GroqClient`, `DeepSeekClient` y `OllamaClient`.
-  - Mantener compatibilidad directa con los contratos existentes `GET /api/settings/ai`, `PUT /api/settings/ai` y `POST /api/settings/ai/test` (ver [AI y Configuración](./api/ai_settings.md)).
-  - Estrategia de fallback automático: si el proveedor activo falla por timeout, `ECONNREFUSED` o HTTP `429`, conmutar al proveedor secundario (Gemini) antes de persistir el resultado en SQLite.
+  - Aprovechar el esquema ya preparado (`ai_settings` con `activeProvider`, `geminiApiKey`, `deepseekApiKey`, `groqApiKey`, `ollamaBaseUrl`, `selectedModel`, `temperature`; y `ai_enrichments` con `provider`, `modelUsed`, `rawResponse`).
+  - Introducir una fábrica de adaptadores bajo una interfaz común de proveedor IA manteniendo compatibilidad directa con `GET /api/settings/ai`, `PUT /api/settings/ai` y `POST /api/settings/ai/test`.
+  - Conmutar al proveedor secundario (Gemini) ante timeout, `ECONNREFUSED` o HTTP `429` antes de persistir el resultado en SQLite.
 
 ```mermaid
 flowchart TD
@@ -192,24 +193,15 @@ flowchart TD
     FALLBACK --> DB
 ```
 
-- **Fases futuras de adopción:**
-  1. Implementar adaptadores `GroqClient`, `DeepSeekClient` y `OllamaClient` bajo `IAiProviderClient` con prompts JSON deterministas.
-  2. Conectar la selección dinámica y validación en caliente en `settings.controller.ts` (`PUT /api/settings/ai` y `POST /api/settings/ai/test`).
-  3. Añadir selector de proveedor con test de latencia en `TelemetryModal.tsx`.
-  4. Incorporar suite de pruebas unitarias con mocks HTTP para cada adaptador.
+### ADR-005: Migración Completada del Daemon a Go Puro y Excepción SQLite (`modernc.org/sqlite`)
 
-### ADR-005: Migración del Daemon a Go Puro y Excepción SQLite (`modernc.org/sqlite`)
-
-- **Estado:** Aceptado (en implementación progresiva junto a la convivencia temporal de `packages/server`).
-- **Contexto:** El runtime Bun + Prisma sobre HDD lentos arrastraba overhead de memoria, binario pesado y fricción de locks con el wrapper nativo de Prisma. El catálogo `stack-go` prioriza PostgreSQL por defecto, pero este proyecto es single-user local-first y ya opera sobre un archivo SQLite WAL persistido en volumen (`entertainment.db`).
+- **Estado:** Aceptado e implementado (cutover completado; se retiraron el antiguo servidor TypeScript y la capa ORM previa).
+- **Contexto:** El runtime TypeScript y el ORM anterior añadían consumo elevado de memoria, imágenes pesadas y fricción con locks sobre HDD lentos. Aunque `stack-go` prioriza PostgreSQL por defecto, este proyecto es single-user local-first y ya opera sobre un archivo SQLite WAL persistido en volumen (`entertainment.db`).
 - **Decisión:**
-  - Implementar el nuevo daemon en `services/daemon/` bajo **`stack-go`** con **Go puro (`CGO_ENABLED=0`)**, `net/http` (`ServeMux` con patrones de verbo), `log/slog` estructurado en JSON y compilación estática `GOOS=linux GOARCH=amd64 -ldflags="-s -w"`.
-  - **Excepción documentada de persistencia:** Mantener **SQLite** embebido mediante el driver pure-Go **`modernc.org/sqlite`** (cero CGO) para preservar compatibilidad directa con bases existentes y despliegues ligeros en volumen único.
-  - Activar `sqlite.StrictPragmas(true)` al arranque, rechazar parámetros `_pragma` o `;` en `DATABASE_URL`, abrir el pool con `SetMaxOpenConns(1)` y aplicar el DSN validado `_busy_timeout=15000&_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_txlock=immediate`.
-  - Embeber migraciones idempotentes (`go:embed`) compatibles con el esquema Prisma actual e incorporar columnas seguras (`coverExpiryAt`, `coverLocalPath`, `pendingPush`) mediante `PRAGMA table_info` + `ALTER TABLE`.
-  - Reemplazar SDKs pesados de IA por llamadas REST directas `net/http` con `responseMimeType: "application/json"`, manteniendo exclusividad local de los enriquecimientos en SQLite.
-  - Añadir caché local de portadas en `COVERS_DIR` servida por `GET /api/media/notion/:entity/:id` con nombres basados en hash SHA-256 para evitar *path traversal*.
-  - Levantar el servidor HTTP inmediatamente detrás de `ReadinessGate` (`503 waiting_for_db` en `/healthz` y `/api/*`) mientras `WaitForDatabase` reintenta con backoff exponencial hasta estar operativo.
+  - Ejecutar el daemon exclusivamente desde `services/daemon/` con **Go puro (`CGO_ENABLED=0`)**, `net/http`, `log/slog` y contenedor `FROM scratch`.
+  - **Excepción documentada de persistencia:** Mantener **SQLite** embebido mediante **`modernc.org/sqlite`** (cero CGO) para preservar compatibilidad directa con bases existentes y despliegues ligeros en volumen único.
+  - Validar `DATABASE_URL` con `sqlite.StrictPragmas(true)` (rechazando `_pragma` o `;`), aplicar DSN determinista (`_busy_timeout=15000&_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_txlock=immediate`), abrir con `SetMaxOpenConns(1)` y mantener migraciones idempotentes embebidas (`go:embed`) compatibles con el esquema histórico (`coverExpiryAt`, `coverLocalPath`, `pendingPush`, `completionDate`, `rating`, `summary`).
+  - Reemplazar SDKs pesados de IA por llamadas REST directas `net/http` y añadir caché local de portadas en `COVERS_DIR` servida por `GET /api/media/notion/:entity/:id` con nombres SHA-256 anti-*path traversal*.
 
 ---
 

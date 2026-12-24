@@ -8,7 +8,7 @@ tags: [proyecto, api-spec, healthz, analytics, backup, entretenimiento]
 
 # API de Sistema, Analítica y Respaldo
 
-> Rutas: `/healthz` en `services/daemon/cmd/daemon/main.go` y `packages/server/src/app.ts`; analítica, respaldo y caché de portadas Notion en `services/daemon/internal/features/{analytics,backup,media}/`. Índice general en [Especificación de API](../api_spec.md).
+> Rutas: `/healthz` en `services/daemon/cmd/daemon/main.go`; analítica, respaldo y caché de portadas Notion en `services/daemon/internal/features/{analytics,backup,media}/`. Índice general en [Especificación de API](../api_spec.md).
 
 ## Modelos
 

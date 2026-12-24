@@ -8,7 +8,7 @@ tags: [proyecto, api-spec, ai, settings, gemini, entretenimiento]
 
 # API de Configuración, IA y Enriquecimiento en Lote
 
-> Controladores: `settings.controller.ts` y `enrich.controller.ts` en `packages/server/src/controllers/`. Índice general en [Especificación de API](../api_spec.md).
+> Controladores: `services/daemon/internal/features/settings/handler.go` y `services/daemon/internal/features/enrich/handler.go`. Índice general en [Especificación de API](../api_spec.md).
 
 ## Modelos
 
@@ -87,7 +87,7 @@ tags: [proyecto, api-spec, ai, settings, gemini, entretenimiento]
   "message": "Configuración de IA actualizada y verificada con éxito."
 }
 ```
-- **Errores:** `400 Bad Request` si la validación Zod falla.
+- **Errores:** `400 Bad Request` si la validación del payload falla.
 
 ### POST /api/settings/ai/test
 

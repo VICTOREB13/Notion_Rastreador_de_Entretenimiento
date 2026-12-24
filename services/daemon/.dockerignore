@@ -1,0 +1,14 @@
+*_test.go
+bin
+*.exe
+.git
+data
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
