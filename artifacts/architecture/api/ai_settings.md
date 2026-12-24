@@ -14,7 +14,7 @@ tags: [proyecto, api-spec, ai, settings, gemini, entretenimiento]
 
 - **`AiSettings` (`ai_settings`):** `id` (`"default"`), `activeProvider` (`"gemini" | "deepseek" | "groq" | "ollama"`), `geminiApiKey`, `deepseekApiKey`, `groqApiKey`, `ollamaBaseUrl`, `selectedModel`, `temperature` (`0..2`). Las respuestas HTTP nunca devuelven API Keys en texto plano (solo booleanos `*Configured`).
 - **`AiEnrichment` (`ai_enrichments`):** Caché local de resultados por `(targetType, targetId)` con `provider`, `modelUsed` y `rawResponse`.
-- **Resiliencia en lectura:** Si la lectura de `aiSettingsRepository.getSettings()` falla, `GET /api/settings` y `GET /api/settings/ai` retornan un fallback en memoria con las banderas derivadas de variables de entorno (`process.env.GEMINI_MODEL` o `"gemini-2.5-flash"` y temperatura `0.35`).
+- **Resiliencia en lectura:** Si `ports.AiSettingsRepo.GetSettings` falla o no existe fila persistida, `GET /api/settings` y `GET /api/settings/ai` retornan un fallback en memoria con las banderas derivadas de `config.Config` (`GEMINI_MODEL` o `"gemini-2.5-flash"` y temperatura `0.35`).
 
 ## Endpoints
 
@@ -66,7 +66,7 @@ tags: [proyecto, api-spec, ai, settings, gemini, entretenimiento]
 
 ### PUT /api/settings/ai
 
-- **Descripción:** Persiste cambios de proveedor activo, modelo, temperatura (`0..2`), URL de Ollama o API Keys mediante `aiSettingsRepository.updateSettings`.
+- **Descripción:** Persiste cambios de proveedor activo, modelo, temperatura (`0..2`), URL de Ollama o API Keys mediante `ports.AiSettingsRepo.UpdateSettings`.
 - **Request Body (JSON):**
 ```json
 {
@@ -91,7 +91,7 @@ tags: [proyecto, api-spec, ai, settings, gemini, entretenimiento]
 
 ### POST /api/settings/ai/test
 
-- **Descripción:** Valida conectividad y credenciales contra Google Gemini (`geminiClient.testConnection`). Acepta `apiKey` y `model` opcionales en el body para probar valores antes de guardarlos.
+- **Descripción:** Valida conectividad y credenciales contra Google Gemini (`ports.AIProvider.TestConnection`). Acepta `apiKey` y `model` opcionales en el body para probar valores antes de guardarlos.
 - **Request Body (JSON, opcional):**
 ```json
 {

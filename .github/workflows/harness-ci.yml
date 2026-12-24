@@ -73,7 +73,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/.next/cache
-          key: nextjs-${{ hashFiles('bun.lock', 'apps/web/src/**', 'apps/web/next.config.mjs') }}
+          key: nextjs-${{ hashFiles('bun.lock', 'apps/web/package.json', 'apps/web/postcss.config.mjs', 'apps/web/tsconfig.json', 'apps/web/src/**', 'apps/web/next.config.mjs') }}
           restore-keys: |
             nextjs-
 

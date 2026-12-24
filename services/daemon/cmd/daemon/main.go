@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -238,7 +239,10 @@ func run() error {
 		}
 	}()
 
+	var bootWG sync.WaitGroup
+	bootWG.Add(1)
 	go func() {
+		defer bootWG.Done()
 		for ctx.Err() == nil {
 			err := sqlite.WaitForDatabase(ctx, db, sqlite.WaitOptions{
 				MaxRetries:   20,
@@ -269,6 +273,7 @@ func run() error {
 	<-ctx.Done()
 	logger.Info("daemon_shutting_down")
 	gate.SetReady(false)
+	bootWG.Wait()
 	sched.Stop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -277,7 +282,9 @@ func run() error {
 		logger.Warn("http_shutdown_error", "error", err)
 	}
 	ckptCtx, ckptCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	_, _ = db.ExecContext(ckptCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
+	if _, err := db.ExecContext(ckptCtx, "PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
+		logger.Warn("wal_checkpoint_error", "error", err)
+	}
 	ckptCancel()
 	logger.Info("daemon_stopped")
 	select {

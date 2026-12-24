@@ -119,8 +119,9 @@ jobs:
               "- **Daemon API / Health:** `http://localhost:20011/healthz`",
               "",
             ].join("\n");
+            const notes = match[1].trim().replace(/\n---\s*$/, "").trim();
             fs.mkdirSync("dist", { recursive: true });
-            fs.writeFileSync("dist/RELEASE_NOTES.md", `${heading}\n\n${match[1].trim()}\n${footer}`, "utf8");
+            fs.writeFileSync("dist/RELEASE_NOTES.md", `${heading}\n\n${notes}\n${footer}`, "utf8");
           '
 
       - name: Upload release notes artifact
