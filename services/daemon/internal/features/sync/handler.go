@@ -12,17 +12,15 @@ import (
 )
 
 type Handler struct {
-	notionSync    *NotionSyncService
-	steamPush     *SteamPushService
-	movieMetadata *MovieMetadataService
-	broadcaster   ports.EventBroadcaster
+	coordinator *SyncCoordinator
+	broadcaster ports.EventBroadcaster
 }
 
-func NewHandler(ns *NotionSyncService, sp *SteamPushService, mm *MovieMetadataService, broadcaster ports.EventBroadcaster) *Handler {
+func NewHandler(coordinator *SyncCoordinator, broadcaster ports.EventBroadcaster) *Handler {
 	if broadcaster == nil {
 		broadcaster = ports.NopBroadcaster{}
 	}
-	return &Handler{notionSync: ns, steamPush: sp, movieMetadata: mm, broadcaster: broadcaster}
+	return &Handler{coordinator: coordinator, broadcaster: broadcaster}
 }
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
@@ -31,18 +29,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
-	gameStats, err := h.steamPush.SyncSteamToNotion(r.Context())
+	gameStats, movieStats, err := h.coordinator.TriggerFull(r.Context())
 	if err != nil {
-		slog.Error("sync_trigger_games_failed", "error", err)
-		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{
-			"success": false,
-			"error":   map[string]string{"message": "Error al ejecutar la sincronización manual."},
-		})
-		return
-	}
-	movieStats, err := h.movieMetadata.EnrichMovies(r.Context())
-	if err != nil {
-		slog.Error("sync_trigger_movies_failed", "error", err)
+		slog.Error("sync_trigger_failed", "error", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{
 			"success": false,
 			"error":   map[string]string{"message": "Error al ejecutar la sincronización manual."},
@@ -61,7 +50,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SyncNotion(w http.ResponseWriter, r *http.Request) {
-	if !h.notionSync.IsConfigured() {
+	if !h.coordinator.IsNotionConfigured() {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"skipped": true,
@@ -83,25 +72,20 @@ func (h *Handler) SyncNotion(w http.ResponseWriter, r *http.Request) {
 			forceFull = *body.ForceFullSync
 		}
 	}
-	gameStats, err := h.notionSync.SyncGames(r.Context(), forceFull)
+	gameStats, movieStats, err := h.coordinator.SyncAllNotion(r.Context(), forceFull)
 	if err != nil {
-		slog.Error("sync_notion_games_failed", "error", err)
+		slog.Error("sync_notion_failed", "error", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{
 			"success": false,
 			"error":   map[string]string{"message": "Error al sincronizar con Notion."},
 		})
 		return
 	}
-	movieStats, err := h.notionSync.SyncMovies(r.Context(), forceFull)
-	if err != nil {
-		slog.Error("sync_notion_movies_failed", "error", err)
-		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{
-			"success": false,
-			"error":   map[string]string{"message": "Error al sincronizar con Notion."},
-		})
-		return
+	totalChanges := gameStats.Updated + gameStats.Created + gameStats.Deleted +
+		movieStats.Updated + movieStats.Created + movieStats.Deleted
+	if totalChanges > 0 {
+		h.broadcaster.Publish("catalog_updated", map[string]any{"source": "notion_sync", "games": gameStats, "movies": movieStats})
 	}
-	h.broadcaster.Publish("catalog_updated", map[string]any{"source": "notion_sync", "games": gameStats, "movies": movieStats})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"message": "Sincronización Notion ➔ App completada con éxito.",

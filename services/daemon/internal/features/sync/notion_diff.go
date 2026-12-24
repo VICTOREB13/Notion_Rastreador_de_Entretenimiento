@@ -8,60 +8,79 @@ import (
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
 )
 
-func isSameMinuteOrNear(notionEdit, localSync time.Time) bool {
+// isWithin60s implementa la frontera estricta: localSync - notionEdit < 60_000ms.
+func isWithin60s(notionEdit, localSync time.Time) bool {
 	if localSync.IsZero() || notionEdit.IsZero() {
 		return false
 	}
-	nMin := notionEdit.UTC().Unix() / 60
-	lMin := localSync.UTC().Unix() / 60
-	return nMin == lMin || (localSync.After(notionEdit) && localSync.Sub(notionEdit) < time.Minute)
+	diff := localSync.Sub(notionEdit)
+	return diff >= 0 && diff < time.Minute
 }
 
 func eqOptStr(existing, incoming *string) bool {
-	if incoming == nil {
+	if existing == nil && incoming == nil {
 		return true
 	}
-	if existing == nil {
+	if existing == nil || incoming == nil {
 		return false
 	}
 	return *existing == *incoming
 }
 
 func eqOptFloat(existing, incoming *float64) bool {
-	if incoming == nil {
+	if existing == nil && incoming == nil {
 		return true
 	}
-	if existing == nil {
+	if existing == nil || incoming == nil {
 		return false
 	}
 	return *existing == *incoming
 }
 
 func eqOptInt(existing, incoming *int) bool {
-	if incoming == nil {
+	if existing == nil && incoming == nil {
 		return true
 	}
-	if existing == nil {
+	if existing == nil || incoming == nil {
 		return false
 	}
 	return *existing == *incoming
 }
 
+func marshalGenres(genres []string) string {
+	if len(genres) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(genres)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func normalizeGenresJSON(raw string) string {
+	if raw == "" {
+		return "[]"
+	}
+	return raw
+}
+
 type gameIncoming struct {
-	title, platform, status         string
-	playtimeNotion                  float64
-	steamAppID                      *int
-	hltbMain, hltbComp, rating      *float64
-	coverURL, link, startDate       *string
-	completionDate, summary         *string
-	genres                          []string
+	title, platform, status    string
+	playtimeNotion             float64
+	steamAppID                 *int
+	hltbMain, hltbComp, rating *float64
+	coverURL, link, startDate  *string
+	completionDate, summary    *string
+	genres                     []string
 }
 
 func hasGameDiff(ex *domain.Game, in gameIncoming) bool {
 	if ex.Title != in.title || ex.Status != in.status || ex.Platform != in.platform {
 		return true
 	}
-	if math.Round(ex.PlaytimeNotion*10) != math.Round(in.playtimeNotion*10) {
+	if math.Round(ex.PlaytimeNotion*10) != math.Round(in.playtimeNotion*10) ||
+		math.Round(ex.PlaytimeForever*10) != math.Round(in.playtimeNotion*10) {
 		return true
 	}
 	if !eqOptInt(ex.SteamAppID, in.steamAppID) ||
@@ -71,26 +90,24 @@ func hasGameDiff(ex *domain.Game, in gameIncoming) bool {
 		!eqOptStr(ex.CoverURL, in.coverURL) ||
 		!eqOptStr(ex.Link, in.link) ||
 		!eqOptStr(ex.StartDate, in.startDate) ||
+		!eqOptStr(ex.CompletedAt, in.completionDate) ||
 		!eqOptStr(ex.CompletionDate, in.completionDate) ||
+		!eqOptStr(ex.UserNotes, in.summary) ||
+		!eqOptStr(ex.PersonalSummary, in.summary) ||
 		!eqOptStr(ex.Summary, in.summary) {
 		return true
 	}
-	if len(in.genres) > 0 {
-		b, _ := json.Marshal(in.genres)
-		if ex.Genres != string(b) {
-			return true
-		}
-	}
-	return false
+	inGenres := marshalGenres(in.genres)
+	return normalizeGenresJSON(ex.Genres) != inGenres || normalizeGenresJSON(ex.NotionGenres) != inGenres
 }
 
 type movieIncoming struct {
-	title, status                   string
-	year                            *int
-	rating                          *float64
-	posterURL, overview, wikiURL    *string
-	completionDate, summary         *string
-	genres                          []string
+	title, status                string
+	year                         *int
+	rating                       *float64
+	posterURL, overview, wikiURL *string
+	completionDate, summary      *string
+	genres                       []string
 }
 
 func hasMovieDiff(ex *domain.Movie, in movieIncoming) bool {
@@ -106,11 +123,5 @@ func hasMovieDiff(ex *domain.Movie, in movieIncoming) bool {
 		!eqOptStr(ex.Summary, in.summary) {
 		return true
 	}
-	if len(in.genres) > 0 {
-		b, _ := json.Marshal(in.genres)
-		if ex.Genres != string(b) {
-			return true
-		}
-	}
-	return false
+	return normalizeGenresJSON(ex.Genres) != marshalGenres(in.genres)
 }

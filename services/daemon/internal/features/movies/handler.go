@@ -20,9 +20,13 @@ type MovieSyncStats struct {
 	Processed       int `json:"processed"`
 	Updated         int `json:"updated"`
 	Created         int `json:"created"`
+	Deleted         int `json:"deleted"`
+	BlocksRead      int `json:"blocksRead"`
+	Errors          int `json:"errors"`
 	MoviesProcessed int `json:"moviesProcessed"`
 	MoviesUpdated   int `json:"moviesUpdated"`
 	MoviesCreated   int `json:"moviesCreated"`
+	MoviesDeleted   int `json:"moviesDeleted"`
 	DurationMs      int `json:"durationMs"`
 }
 
@@ -67,7 +71,27 @@ func (h *Handler) findByIDOrSlug(ctx context.Context, id string) (*domain.Movie,
 	if movie == nil {
 		movie, err = h.movies.FindByCleanTitle(ctx, id)
 	}
-	return movie, err
+	if err != nil || movie != nil {
+		return movie, err
+	}
+	target := domain.CleanGameTitle(id)
+	if target == "" {
+		return nil, nil
+	}
+	all, _, err := h.movies.List(ctx, ports.MovieFilter{All: true})
+	if err != nil {
+		return nil, err
+	}
+	var match *domain.Movie
+	for i := range all {
+		if domain.CleanGameTitle(all[i].Title) == target {
+			if match != nil {
+				return nil, nil // Ambiguo (ej. remakes Dune 1984 vs Dune 2021).
+			}
+			match = &all[i]
+		}
+	}
+	return match, nil
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -214,6 +238,8 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al sincronizar películas desde Notion.")
 		return
 	}
-	h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "action": "sync", "stats": stats})
+	if stats.Updated+stats.Created+stats.Deleted > 0 {
+		h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "movies", "action": "sync", "stats": stats})
+	}
 	httpx.WriteSuccess(w, http.StatusOK, stats)
 }

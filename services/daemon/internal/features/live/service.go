@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,40 +13,25 @@ import (
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/ports"
 )
 
-type StatusGame struct {
-	ID               string  `json:"id"`
-	Title            string  `json:"title"`
-	SteamAppID       int     `json:"steamAppId"`
-	CoverURL         *string `json:"coverUrl"`
-	SessionStartedAt string  `json:"sessionStartedAt"`
-	SessionMinutes   int     `json:"sessionMinutes"`
-}
+const defaultTouchInterval = 5 * time.Minute
 
-type DebounceStatus struct {
-	InGracePeriod               bool `json:"inGracePeriod"`
-	GracePeriodRemainingSeconds int  `json:"gracePeriodRemainingSeconds"`
-}
-
-type StatusResponse struct {
-	IsPlaying      bool           `json:"isPlaying"`
-	Game           *StatusGame    `json:"game"`
-	DebounceStatus DebounceStatus `json:"debounceStatus"`
-}
-
-// Service gestiona monitoreo en vivo de Steam con periodo de gracia y cierre de sesiones.
+// Service gestiona monitoreo en vivo de Steam con periodo de gracia, sync Notion-first y throttling HDD.
 type Service struct {
-	steam        ports.SteamClient
-	sessions     ports.SessionRepo
-	daily        ports.DailyPlaytimeRepo
-	games        ports.GameRepo
-	broadcaster  ports.EventBroadcaster
-	steamUserID  string
-	gracePeriod  time.Duration
-	onGameSync   func(ctx context.Context, gameID string)
-	now          func() time.Time
+	steam         ports.SteamClient
+	sessions      ports.SessionRepo
+	daily         ports.DailyPlaytimeRepo
+	games         ports.GameRepo
+	broadcaster   ports.EventBroadcaster
+	steamUserID   string
+	gracePeriod   time.Duration
+	touchInterval time.Duration
+	onGameSync    func(ctx context.Context, gameID string) error
+	now           func() time.Time
 
 	mu                  sync.Mutex
 	candidateDisconnect *time.Time
+	lastTouchID         string
+	lastTouchAt         time.Time
 }
 
 func NewService(
@@ -56,7 +42,7 @@ func NewService(
 	broadcaster ports.EventBroadcaster,
 	steamUserID string,
 	gracePeriod time.Duration,
-	onGameSync func(ctx context.Context, gameID string),
+	onGameSync func(ctx context.Context, gameID string) error,
 ) *Service {
 	if broadcaster == nil {
 		broadcaster = ports.NopBroadcaster{}
@@ -65,15 +51,16 @@ func NewService(
 		gracePeriod = 180 * time.Second
 	}
 	return &Service{
-		steam:       steam,
-		sessions:    sessions,
-		daily:       daily,
-		games:       games,
-		broadcaster: broadcaster,
-		steamUserID: steamUserID,
-		gracePeriod: gracePeriod,
-		onGameSync:  onGameSync,
-		now:         time.Now,
+		steam:         steam,
+		sessions:      sessions,
+		daily:         daily,
+		games:         games,
+		broadcaster:   broadcaster,
+		steamUserID:   steamUserID,
+		gracePeriod:   gracePeriod,
+		touchInterval: defaultTouchInterval,
+		onGameSync:    onGameSync,
+		now:           time.Now,
 	}
 }
 
@@ -85,6 +72,13 @@ func (s *Service) CloseActiveSession(ctx context.Context, sess *domain.GameSessi
 	if _, err := s.sessions.CloseSession(ctx, sess.ID, endedAt, dur); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	if s.lastTouchID == sess.ID {
+		s.lastTouchID = ""
+		s.lastTouchAt = time.Time{}
+	}
+	s.mu.Unlock()
+
 	game := sess.Game
 	if game == nil {
 		game, _ = s.games.FindByID(ctx, sess.GameID)
@@ -95,10 +89,15 @@ func (s *Service) CloseActiveSession(ctx context.Context, sess *domain.GameSessi
 		if game.Status == "Por Jugar" {
 			_, _ = s.games.UpdateStatus(ctx, game.ID, "Jugando")
 		}
+		if s.onGameSync != nil {
+			_ = s.games.SetPendingPush(ctx, game.ID, true)
+		}
 	}
 	_, _ = s.daily.RecordPlaytime(ctx, domain.FormatLocalDate(endedAt), sess.GameID, dur)
 	if game != nil && s.onGameSync != nil {
-		s.onGameSync(ctx, game.ID)
+		if err := s.onGameSync(ctx, game.ID); err != nil {
+			_ = s.games.SetPendingPush(ctx, game.ID, true)
+		}
 	}
 	return nil
 }
@@ -127,7 +126,7 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 			same := (active.SteamAppID != nil && *active.SteamAppID == appID) ||
 				(active.Game != nil && active.Game.SteamAppID != nil && *active.Game.SteamAppID == appID)
 			if same {
-				_ = s.sessions.TouchSession(ctx, active.ID)
+				s.maybeTouchSession(ctx, active, now)
 				return s.GetStatus(ctx)
 			}
 			_ = s.CloseActiveSession(ctx, active, now)
@@ -140,6 +139,7 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 			game, _ = s.games.FindByCleanTitle(ctx, domain.CleanGameTitle(summary.GameExtraInfo))
 		}
 		shouldSync := false
+		pending := s.onGameSync != nil
 		if game == nil {
 			details, _ := s.steam.GetAppDetails(ctx, appID)
 			title := summary.GameExtraInfo
@@ -169,6 +169,7 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 				Platform:     "PC",
 				CoverURL:     cover,
 				Genres:       &genresJSON,
+				PendingPush:  &pending,
 			})
 			if err != nil {
 				return s.GetStatus(ctx)
@@ -176,14 +177,24 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 			shouldSync = true
 		} else if game.Status == "Por Jugar" {
 			_, _ = s.games.UpdateStatus(ctx, game.ID, "Jugando")
+			if pending {
+				_ = s.games.SetPendingPush(ctx, game.ID, true)
+			}
 			shouldSync = true
-		} else if len(game.NotionPageID) >= 11 && game.NotionPageID[:11] == "steam-auto-" {
+		} else if strings.HasPrefix(game.NotionPageID, "steam-auto-") {
 			shouldSync = true
 		}
 
-		_, _ = s.sessions.StartSession(ctx, game.ID, &appID, now)
+		if sess, serr := s.sessions.StartSession(ctx, game.ID, &appID, now); serr == nil && sess != nil {
+			s.mu.Lock()
+			s.lastTouchID = sess.ID
+			s.lastTouchAt = now
+			s.mu.Unlock()
+		}
 		if shouldSync && s.onGameSync != nil {
-			s.onGameSync(ctx, game.ID)
+			if err := s.onGameSync(ctx, game.ID); err != nil {
+				_ = s.games.SetPendingPush(ctx, game.ID, true)
+			}
 		}
 		status, err := s.GetStatus(ctx)
 		s.broadcaster.Publish("live_status_updated", status)
@@ -193,10 +204,13 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 
 	if active != nil {
 		lastActive := active.UpdatedAt
+		s.mu.Lock()
+		if s.lastTouchID == active.ID && !s.lastTouchAt.IsZero() {
+			lastActive = s.lastTouchAt
+		}
 		if lastActive.IsZero() {
 			lastActive = active.StartedAt
 		}
-		s.mu.Lock()
 		if s.candidateDisconnect == nil && now.Sub(lastActive) > s.gracePeriod*2 {
 			s.mu.Unlock()
 			_ = s.CloseActiveSession(ctx, active, lastActive)
@@ -224,41 +238,4 @@ func (s *Service) Check(ctx context.Context) (StatusResponse, error) {
 		s.mu.Unlock()
 	}
 	return s.GetStatus(ctx)
-}
-
-func (s *Service) GetStatus(ctx context.Context) (StatusResponse, error) {
-	active, err := s.sessions.FindActiveSession(ctx)
-	if err != nil || active == nil || active.Game == nil {
-		return StatusResponse{IsPlaying: false, Game: nil}, err
-	}
-	now := s.now()
-	mins := int(math.Max(1, math.Round(now.Sub(active.StartedAt).Minutes())))
-	appID := 0
-	if active.SteamAppID != nil {
-		appID = *active.SteamAppID
-	} else if active.Game.SteamAppID != nil {
-		appID = *active.Game.SteamAppID
-	}
-	var db DebounceStatus
-	s.mu.Lock()
-	if s.candidateDisconnect != nil {
-		db.InGracePeriod = true
-		rem := s.gracePeriod - now.Sub(*s.candidateDisconnect)
-		if rem > 0 {
-			db.GracePeriodRemainingSeconds = int(math.Ceil(rem.Seconds()))
-		}
-	}
-	s.mu.Unlock()
-	return StatusResponse{
-		IsPlaying: true,
-		Game: &StatusGame{
-			ID:               active.Game.ID,
-			Title:            active.Game.Title,
-			SteamAppID:       appID,
-			CoverURL:         active.Game.CoverURL,
-			SessionStartedAt: active.StartedAt.UTC().Format(time.RFC3339Nano),
-			SessionMinutes:   mins,
-		},
-		DebounceStatus: db,
-	}, nil
 }

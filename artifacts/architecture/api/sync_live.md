@@ -72,12 +72,14 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
       "updatedNotion": 2,
       "createdNotion": 0,
       "skippedLowPlaytime": 10,
+      "errors": 0,
       "durationMs": 1420
     },
     "movies": {
       "moviesProcessed": 30,
       "moviesEnriched": 1,
       "moviesSkipped": 29,
+      "errors": 0,
       "durationMs": 850
     },
     "timestamp": "2026-10-28T20:00:00.000Z"
@@ -88,7 +90,7 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
 
 ### POST /api/sync/notion
 
-- **Descripción:** Dispara manualmente la reconciliación desde Notion (SSoT) hacia SQLite local para videojuegos y películas y emite el evento SSE `catalog_updated` (`source: "notion_sync"`). Ejecuta `forceFullSync: true` por defecto salvo que el body indique explícitamente `false`.
+- **Descripción:** Dispara manualmente la reconciliación autoritativa desde Notion (SSoT) hacia SQLite local para videojuegos y películas (incluyendo lectura de bloques de reseñas, caché de portadas S3 y tolerancia por ítem) y emite el evento SSE `catalog_updated` (`source: "notion_sync"`) únicamente cuando `updated + created + deleted > 0`. Ejecuta `forceFullSync: true` por defecto salvo que el body indique explícitamente `false`.
 - **Request Body (JSON, opcional):** `{ "forceFullSync"?: boolean }` (default `true`).
 - **Respuesta `200 OK`:**
 ```json
@@ -97,15 +99,29 @@ tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
   "message": "Sincronización Notion ➔ App completada con éxito.",
   "data": {
     "games": {
+      "processed": 117,
+      "updated": 117,
+      "created": 0,
+      "deleted": 0,
+      "blocksRead": 24,
+      "errors": 0,
       "gamesProcessed": 117,
       "gamesCreated": 0,
       "gamesUpdated": 117,
+      "gamesDeleted": 0,
       "durationMs": 950
     },
     "movies": {
+      "processed": 45,
+      "updated": 45,
+      "created": 0,
+      "deleted": 0,
+      "blocksRead": 12,
+      "errors": 0,
       "moviesProcessed": 45,
       "moviesCreated": 0,
       "moviesUpdated": 45,
+      "moviesDeleted": 0,
       "durationMs": 420
     },
     "timestamp": "2026-11-01T20:00:00.000Z"

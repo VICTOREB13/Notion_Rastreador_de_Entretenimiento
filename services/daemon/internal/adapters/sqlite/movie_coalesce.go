@@ -34,6 +34,9 @@ func coalesceMovieDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.M
 			rows.Close()
 			return err
 		}
+		if existing.NotionPageID != "" && d.NotionPageID != "" && existing.NotionPageID != d.NotionPageID {
+			continue
+		}
 		dups = append(dups, d)
 	}
 	rows.Close()

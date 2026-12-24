@@ -26,7 +26,7 @@ func TestSQLite_DSNValidationAndStrictPragmas(t *testing.T) {
 	}
 }
 
-func TestSQLite_MigrateCoalesceAndBackupMasking(t *testing.T) {
+func TestSQLite_MigrateCoalesceStrictIdentityAndBackupMasking(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "entertainment.db")
 	db, err := Open("file:" + dbPath)
@@ -51,6 +51,7 @@ func TestSQLite_MigrateCoalesceAndBackupMasking(t *testing.T) {
 	}
 
 	games := NewGameRepo(db)
+	movies := NewMovieRepo(db)
 	daily := NewDailyPlaytimeRepo(db)
 	sessions := NewSessionRepo(db)
 	settings := NewAiSettingsRepo(db, "gemini-2.5-flash")
@@ -58,12 +59,13 @@ func TestSQLite_MigrateCoalesceAndBackupMasking(t *testing.T) {
 
 	appID := 1091500
 	g1, err := games.Upsert(ctx, ports.GameUpsert{
-		NotionPageID: "page-1", Title: "Cyberpunk 2077", SteamAppID: &appID,
+		NotionPageID: "steam-auto-1091500", Title: "Cyberpunk 2077", SteamAppID: &appID,
 		PlaytimeForever: 10, HasPlaytime: true, Status: "Jugando",
 	})
 	if err != nil {
 		t.Fatalf("upsert g1: %v", err)
 	}
+	// Fila provisional steam-auto-* sí se fusiona con su página real de Notion.
 	g2, err := games.Upsert(ctx, ports.GameUpsert{
 		NotionPageID: "page-2", Title: "Cyberpunk 2077®",
 		PlaytimeForever: 25, HasPlaytime: true, Status: "Jugado",
@@ -71,19 +73,45 @@ func TestSQLite_MigrateCoalesceAndBackupMasking(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upsert g2: %v", err)
 	}
-	if g2.ID != g1.ID {
-		t.Fatalf("expected coalesced ID %s, got %s", g1.ID, g2.ID)
-	}
-	if g2.PlaytimeForever != 25 || g2.Status != "Jugado" {
-		t.Fatalf("unexpected coalesced game state: %+v", g2)
+	if g2.ID != g1.ID || g2.PlaytimeForever != 25 || g2.Status != "Jugado" {
+		t.Fatalf("expected steam-auto coalesced into page-2, got g1=%s g2=%+v", g1.ID, g2)
 	}
 
-	// Verificar candado anti-regresión Jugado -> Por Jugar
-	g3, err := games.Upsert(ctx, ports.GameUpsert{
+	// Dos páginas activas distintas de Notion NO se fusionan ni se borran.
+	gOther, err := games.Upsert(ctx, ports.GameUpsert{
+		NotionPageID: "page-distinct", Title: "Cyberpunk 2077", Status: "Por Jugar",
+	})
+	if err != nil || gOther.ID == g2.ID {
+		t.Fatalf("expected distinct Notion pages kept separate, got g2=%s gOther=%+v err=%v", g2.ID, gOther, err)
+	}
+	if err := games.Delete(ctx, gOther.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Merge no autoritativo conserva candado Jugado -> Por Jugar.
+	gLocked, err := games.Upsert(ctx, ports.GameUpsert{
 		NotionPageID: "page-2", Title: "Cyberpunk 2077", Status: "Por Jugar",
 	})
-	if err != nil || g3.Status != "Jugado" {
-		t.Fatalf("expected Jugado lock preserved, got %+v (err=%v)", g3, err)
+	if err != nil || gLocked.Status != "Jugado" {
+		t.Fatalf("expected non-authoritative lock preserved, got %+v (err=%v)", gLocked, err)
+	}
+	// Pull autoritativo desde Notion sí permite revertir estado, horas y limpiar campos.
+	emptyGenres := "[]"
+	gAuth, err := games.Upsert(ctx, ports.GameUpsert{
+		NotionPageID: "page-2", Title: "Cyberpunk 2077", Status: "Por Jugar",
+		PlaytimeForever: 4.5, HasPlaytime: true, PlaytimeNotion: 4.5, HasPlaytimeNotion: true,
+		Genres: &emptyGenres, NotionGenres: &emptyGenres, AuthoritativeReplace: true,
+	})
+	if err != nil || gAuth.Status != "Por Jugar" || gAuth.PlaytimeForever != 4.5 || gAuth.Genres != "[]" {
+		t.Fatalf("expected authoritative replace to apply Notion values, got %+v err=%v", gAuth, err)
+	}
+
+	// Remakes Dune (1984) vs Dune (2021) coexisten sin colisión ni borrado.
+	y1984, y2021 := 1984, 2021
+	m1, _ := movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "mv-1984", Title: "Dune", Year: &y1984, Status: "Vista"})
+	m2, _ := movies.Upsert(ctx, ports.MovieUpsert{NotionPageID: "mv-2021", Title: "Dune", Year: &y2021, Status: "Por Ver"})
+	if m1 == nil || m2 == nil || m1.ID == m2.ID || m1.CleanTitle == m2.CleanTitle {
+		t.Fatalf("expected separate Dune remakes, got m1=%+v m2=%+v", m1, m2)
 	}
 
 	if _, err := daily.RecordPlaytime(ctx, "2026-12-24", g1.ID, 45); err != nil {
@@ -108,7 +136,7 @@ func TestSQLite_MigrateCoalesceAndBackupMasking(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export backup: %v", err)
 	}
-	if snap.Counts["games"] != 1 || snap.Counts["aiSettings"] != 1 {
+	if snap.Counts["games"] != 1 || snap.Counts["movies"] != 2 || snap.Counts["aiSettings"] != 1 {
 		t.Fatalf("unexpected backup counts: %+v", snap.Counts)
 	}
 	if snap.Data.AiSettings[0].GeminiAPIKey == nil || *snap.Data.AiSettings[0].GeminiAPIKey != "***" {

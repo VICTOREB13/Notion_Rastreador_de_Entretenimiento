@@ -13,10 +13,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/ports"
 )
 
@@ -178,7 +178,7 @@ func (c *LocalCoverCache) FetchAndStore(ctx context.Context, entity, id, remoteU
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return nil, err
 	}
-	expiry := extractSignedExpiry(parsed)
+	expiry := domain.ExtractSignedURLExpiry(remoteURL)
 	dataPath, metaPath := c.pathsFor(entity, id)
 	if err := writeAtomic(c.dir, dataPath, data); err != nil {
 		return nil, err
@@ -220,23 +220,4 @@ func writeAtomic(dir, target string, data []byte) error {
 		return err
 	}
 	return nil
-}
-
-func extractSignedExpiry(u *url.URL) *string {
-	q := u.Query()
-	amzDate := q.Get("X-Amz-Date")
-	amzExpires := q.Get("X-Amz-Expires")
-	if amzDate == "" || amzExpires == "" {
-		return nil
-	}
-	start, err := time.Parse("20060102T150405Z", amzDate)
-	if err != nil {
-		return nil
-	}
-	secs, err := strconv.Atoi(amzExpires)
-	if err != nil || secs <= 0 {
-		return nil
-	}
-	exp := start.Add(time.Duration(secs) * time.Second).UTC().Format(time.RFC3339)
-	return &exp
 }

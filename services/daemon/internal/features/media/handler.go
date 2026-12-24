@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/platform/httpx"
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/ports"
 )
@@ -72,20 +73,26 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Servir desde caché local en COVERS_DIR si ya existe y no expiró.
-	if cached, err := h.cache.Load(canonicalEntity, resolvedID); err == nil && cached != nil && !isExpired(cached.ExpiryAt) {
+	now := time.Now().UTC()
+	cached, _ := h.cache.Load(canonicalEntity, resolvedID)
+	if cached != nil && !domain.IsExpirySoon(cached.ExpiryAt, now) && !domain.IsExpirySoon(expiryAt, now) {
 		writeImage(w, cached)
 		return
 	}
 
-	// Si la URL firmada expiró o no existe localmente, intentar refrescar desde Notion.
+	// Refresca URL firmada desde Notion sin depender nunca de lastSyncAt.
 	targetURL := ""
 	if coverURL != nil {
 		targetURL = *coverURL
 	}
-	if (targetURL == "" || isExpired(expiryAt)) && h.notion != nil && notionPageID != "" && !strings.HasPrefix(notionPageID, "steam-auto-") {
-		if fresh := h.refreshCoverFromNotion(r.Context(), notionPageID); fresh != "" {
-			targetURL = fresh
+	var freshExpiry *string
+	refreshed := false
+	canRefresh := h.notion != nil && notionPageID != "" && !strings.HasPrefix(notionPageID, "steam-auto-")
+	if (targetURL == "" || domain.IsExpirySoon(expiryAt, now) || (cached != nil && domain.IsExpirySoon(cached.ExpiryAt, now))) && canRefresh {
+		refreshed = true
+		if ref := h.refreshCoverFromNotion(r.Context(), notionPageID); ref.URL != "" {
+			targetURL = ref.URL
+			freshExpiry = ref.ExpiryAt
 		}
 	}
 	if targetURL == "" {
@@ -95,10 +102,10 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 
 	stored, err := h.cache.FetchAndStore(r.Context(), canonicalEntity, resolvedID, targetURL)
 	if err != nil {
-		// Reintento único con URL fresca de Notion si la anterior devolvió error/expiró.
-		if h.notion != nil && notionPageID != "" && !strings.HasPrefix(notionPageID, "steam-auto-") {
-			if fresh := h.refreshCoverFromNotion(r.Context(), notionPageID); fresh != "" && fresh != targetURL {
-				targetURL = fresh
+		if canRefresh && !refreshed {
+			if ref := h.refreshCoverFromNotion(r.Context(), notionPageID); ref.URL != "" {
+				targetURL = ref.URL
+				freshExpiry = ref.ExpiryAt
 				stored, err = h.cache.FetchAndStore(r.Context(), canonicalEntity, resolvedID, targetURL)
 			}
 		}
@@ -107,10 +114,11 @@ func (h *Handler) ServeNotionCover(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	finalExpiry := domain.FirstNonNil(freshExpiry, stored.ExpiryAt)
 	if canonicalEntity == "games" {
-		_ = h.games.UpdateCoverCache(r.Context(), resolvedID, &targetURL, &stored.LocalPath, stored.ExpiryAt)
+		_ = h.games.UpdateCoverCache(r.Context(), resolvedID, &targetURL, &stored.LocalPath, finalExpiry)
 	} else {
-		_ = h.movies.UpdateCoverCache(r.Context(), resolvedID, &targetURL, &stored.LocalPath, stored.ExpiryAt)
+		_ = h.movies.UpdateCoverCache(r.Context(), resolvedID, &targetURL, &stored.LocalPath, finalExpiry)
 	}
 	writeImage(w, stored)
 }
@@ -129,50 +137,10 @@ func writeImage(w http.ResponseWriter, c *ports.CachedCover) {
 	_, _ = w.Write(c.Data)
 }
 
-func isExpired(exp *string) bool {
-	if exp == nil || *exp == "" {
-		return false
-	}
-	t, err := time.Parse(time.RFC3339, *exp)
-	if err != nil {
-		return false
-	}
-	return time.Now().UTC().After(t.Add(-1 * time.Minute))
-}
-
-func (h *Handler) refreshCoverFromNotion(ctx context.Context, pageID string) string {
+func (h *Handler) refreshCoverFromNotion(ctx context.Context, pageID string) domain.NotionCoverRef {
 	page, err := h.notion.GetPage(ctx, pageID)
 	if err != nil || page == nil {
-		return ""
+		return domain.NotionCoverRef{}
 	}
-	if props := page.Properties; props != nil {
-		for _, k := range []string{"Portada", "Poster", "Cover", "Banner", "Póster"} {
-			if raw, ok := props[k].(map[string]any); ok {
-				if files, ok := raw["files"].([]any); ok && len(files) > 0 {
-					if f0, ok := files[0].(map[string]any); ok {
-						if fileObj, ok := f0["file"].(map[string]any); ok {
-							if u, _ := fileObj["url"].(string); u != "" {
-								return u
-							}
-						}
-						if extObj, ok := f0["external"].(map[string]any); ok {
-							if u, _ := extObj["url"].(string); u != "" {
-								return u
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	if page.Cover != nil {
-		for _, k := range []string{"file", "external"} {
-			if sub, ok := page.Cover[k].(map[string]any); ok {
-				if u, _ := sub["url"].(string); u != "" {
-					return u
-				}
-			}
-		}
-	}
-	return ""
+	return domain.ExtractNotionCover(page.Properties, page.Cover, page.Icon)
 }

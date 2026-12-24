@@ -52,16 +52,14 @@ func findProp(props map[string]any, aliases ...string) map[string]any {
 }
 
 func extractTitle(props map[string]any) string {
-	prop := findProp(props, "Título", "Titulo", "Title", "Name", "Nombre", "Película", "Pelicula", "Juego", "Videojuego")
+	prop := findProp(props, titleAliases...)
 	if t := readRichSlice(prop, "title"); t != "" {
 		return t
 	}
 	for _, raw := range props {
-		if m, ok := raw.(map[string]any); ok {
-			if m["type"] == "title" {
-				if t := readRichSlice(m, "title"); t != "" {
-					return t
-				}
+		if m, ok := raw.(map[string]any); ok && m["type"] == "title" {
+			if t := readRichSlice(m, "title"); t != "" {
+				return t
 			}
 		}
 	}
@@ -118,6 +116,15 @@ func extractURL(props map[string]any, aliases ...string) *string {
 		v := strings.TrimSpace(s)
 		return &v
 	}
+	if s := readRichSlice(prop, "rich_text"); s != "" {
+		return &s
+	}
+	if f, ok := prop["formula"].(map[string]any); ok && f["type"] == "string" {
+		if s, ok := f["string"].(string); ok && strings.TrimSpace(s) != "" {
+			v := strings.TrimSpace(s)
+			return &v
+		}
+	}
 	return nil
 }
 
@@ -126,37 +133,39 @@ func extractFileURL(props map[string]any, aliases ...string) *string {
 	if prop == nil {
 		return nil
 	}
-	files, ok := prop["files"].([]any)
-	if !ok || len(files) == 0 {
-		return nil
-	}
-	f0, ok := files[0].(map[string]any)
-	if !ok {
-		return nil
-	}
-	for _, key := range []string{"file", "external"} {
-		if obj, ok := f0[key].(map[string]any); ok {
-			if u, ok := obj["url"].(string); ok && u != "" {
-				return &u
+	if files, ok := prop["files"].([]any); ok && len(files) > 0 {
+		if f0, ok := files[0].(map[string]any); ok {
+			for _, key := range []string{"file", "external"} {
+				if obj, ok := f0[key].(map[string]any); ok {
+					if u, ok := obj["url"].(string); ok && strings.TrimSpace(u) != "" {
+						v := strings.TrimSpace(u)
+						return &v
+					}
+				}
 			}
 		}
+	}
+	if u, ok := prop["url"].(string); ok && strings.TrimSpace(u) != "" {
+		v := strings.TrimSpace(u)
+		return &v
 	}
 	return nil
 }
 
-func extractPageCoverURL(page ports.NotionPageDelta) *string {
-	for _, key := range []string{"external", "file"} {
-		if sub, ok := page.Cover[key].(map[string]any); ok {
-			if u, ok := sub["url"].(string); ok && u != "" {
-				return &u
-			}
+func splitTextGenres(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || r == '|'
+	})
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
 		}
 	}
-	return nil
+	return out
 }
 
-func extractMultiSelect(props map[string]any, aliases ...string) []string {
-	prop := findProp(props, aliases...)
+func extractMultiSelectFromProp(prop map[string]any) []string {
 	if prop == nil {
 		return nil
 	}
@@ -164,19 +173,37 @@ func extractMultiSelect(props map[string]any, aliases ...string) []string {
 		out := make([]string, 0, len(arr))
 		for _, item := range arr {
 			if m, ok := item.(map[string]any); ok {
-				if name, ok := m["name"].(string); ok && name != "" {
-					out = append(out, name)
+				if name, ok := m["name"].(string); ok && strings.TrimSpace(name) != "" {
+					out = append(out, strings.TrimSpace(name))
 				}
 			}
 		}
 		return out
 	}
 	if sel, ok := prop["select"].(map[string]any); ok {
-		if name, ok := sel["name"].(string); ok && name != "" {
-			return []string{name}
+		if name, ok := sel["name"].(string); ok && strings.TrimSpace(name) != "" {
+			return []string{strings.TrimSpace(name)}
+		}
+	}
+	if s := readRichSlice(prop, "rich_text"); s != "" {
+		return splitTextGenres(s)
+	}
+	if roll, ok := prop["rollup"].(map[string]any); ok {
+		if arr, ok := roll["array"].([]any); ok {
+			out := make([]string, 0)
+			for _, item := range arr {
+				if m, ok := item.(map[string]any); ok {
+					out = append(out, extractMultiSelectFromProp(m)...)
+				}
+			}
+			return out
 		}
 	}
 	return nil
+}
+
+func extractMultiSelect(props map[string]any, aliases ...string) []string {
+	return extractMultiSelectFromProp(findProp(props, aliases...))
 }
 
 func extractSelect(props map[string]any, fallback string, aliases ...string) string {
@@ -184,8 +211,8 @@ func extractSelect(props map[string]any, fallback string, aliases ...string) str
 	if prop != nil {
 		for _, key := range []string{"status", "select"} {
 			if sub, ok := prop[key].(map[string]any); ok {
-				if name, ok := sub["name"].(string); ok && name != "" {
-					return name
+				if name, ok := sub["name"].(string); ok && strings.TrimSpace(name) != "" {
+					return strings.TrimSpace(name)
 				}
 			}
 		}
@@ -229,4 +256,21 @@ func extractDate(props map[string]any, preferEnd bool, aliases ...string) *strin
 		}
 	}
 	return nil
+}
+
+func formatBlocksText(blocks []ports.NotionBlock) *string {
+	if len(blocks) == 0 {
+		return nil
+	}
+	lines := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		if t := strings.TrimSpace(b.Text); t != "" {
+			lines = append(lines, t)
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	joined := strings.Join(lines, "\n")
+	return &joined
 }

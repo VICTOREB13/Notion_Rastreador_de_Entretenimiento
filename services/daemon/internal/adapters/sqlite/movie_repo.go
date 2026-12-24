@@ -45,7 +45,7 @@ func (r *MovieRepo) FindByCleanTitle(ctx context.Context, cleanTitle string) (*d
 func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.Movie, error) {
 	clean := domain.CleanGameTitle(in.CleanTitle)
 	if clean == "" {
-		clean = domain.CleanGameTitle(in.Title)
+		clean = domain.CleanMovieTitle(in.Title, in.Year)
 	}
 	genres := "[]"
 	if in.Genres != nil && *in.Genres != "" {
@@ -67,6 +67,9 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 		}
 		return &m, nil
 	}
+	sameOrReplaceable := func(existingID, incomingID string) bool {
+		return existingID == "" || incomingID == "" || existingID == incomingID
+	}
 
 	var existing *domain.Movie
 	if in.NotionPageID != "" {
@@ -76,15 +79,21 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 		}
 	}
 	if existing == nil && in.TmdbID != nil {
-		existing, err = findTx(`"tmdbId"=?`, *in.TmdbID)
-		if err != nil {
-			return nil, err
+		cand, cerr := findTx(`"tmdbId"=?`, *in.TmdbID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if cand != nil && sameOrReplaceable(cand.NotionPageID, in.NotionPageID) {
+			existing = cand
 		}
 	}
 	if existing == nil && clean != "" {
-		existing, err = findTx(`"cleanTitle"=?`, clean)
-		if err != nil {
-			return nil, err
+		cand, cerr := findTx(`"cleanTitle"=?`, clean)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if cand != nil && sameOrReplaceable(cand.NotionPageID, in.NotionPageID) {
+			existing = cand
 		}
 	}
 
@@ -123,20 +132,6 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 	if in.NotionPageID != "" {
 		pageID = in.NotionPageID
 	}
-	status := existing.Status
-	if in.Status != "" {
-		status = in.Status
-	}
-	finalGenres := existing.Genres
-	if in.Genres != nil {
-		finalGenres = *in.Genres
-	}
-	rating := existing.Rating
-	if in.HasRating {
-		rating = in.Rating
-	} else if rating == nil && in.Rating != nil {
-		rating = in.Rating
-	}
 	pending := existing.PendingPush
 	if in.PendingPush != nil {
 		pending = *in.PendingPush
@@ -145,22 +140,74 @@ func (r *MovieRepo) Upsert(ctx context.Context, in ports.MovieUpsert) (*domain.M
 	if in.LastSyncAt != nil {
 		lastSync = in.LastSyncAt
 	}
+
+	var tmdbID *int
+	var posterURL, coverExpiry, coverLocal, overview, wikiURL, compDate, summary *string
+	var finalGenres, status string
+	var year *int
+	var rating *float64
+
+	if in.AuthoritativeReplace {
+		tmdbID = firstInt(in.TmdbID, existing.TmdbID)
+		posterURL = in.PosterURL
+		if in.PosterURL == nil || existing.PosterURL == nil || *in.PosterURL != *existing.PosterURL {
+			coverExpiry = in.CoverExpiryAt
+			coverLocal = in.CoverLocalPath
+		} else {
+			coverExpiry = domain.FirstNonNil(in.CoverExpiryAt, existing.CoverExpiryAt)
+			coverLocal = domain.FirstNonNil(in.CoverLocalPath, existing.CoverLocalPath)
+		}
+		if in.PendingPush == nil {
+			pending = false
+		}
+		overview = in.Overview
+		finalGenres = genres
+		wikiURL = in.WikiURL
+		status = in.Status
+		if status == "" {
+			status = "Por Ver"
+		}
+		year = in.Year
+		compDate = in.CompletionDate
+		rating = in.Rating
+		summary = in.Summary
+	} else {
+		tmdbID = firstInt(in.TmdbID, existing.TmdbID)
+		posterURL = domain.FirstNonNil(in.PosterURL, existing.PosterURL)
+		coverExpiry = domain.FirstNonNil(in.CoverExpiryAt, existing.CoverExpiryAt)
+		coverLocal = domain.FirstNonNil(in.CoverLocalPath, existing.CoverLocalPath)
+		overview = domain.FirstNonNil(in.Overview, existing.Overview)
+		finalGenres = existing.Genres
+		if in.Genres != nil {
+			finalGenres = *in.Genres
+		}
+		wikiURL = domain.FirstNonNil(in.WikiURL, existing.WikiURL)
+		status = existing.Status
+		if in.Status != "" {
+			status = in.Status
+		}
+		year = firstInt(in.Year, existing.Year)
+		compDate = domain.FirstNonNil(in.CompletionDate, existing.CompletionDate)
+		rating = existing.Rating
+		if in.HasRating {
+			rating = in.Rating
+		} else if rating == nil && in.Rating != nil {
+			rating = in.Rating
+		}
+		summary = domain.FirstNonNil(in.Summary, existing.Summary)
+	}
+
 	_, err = tx.ExecContext(ctx, `UPDATE "movies" SET
 		"notionPageId"=?, "title"=?, "cleanTitle"=?, "tmdbId"=?, "posterUrl"=?,
 		"coverExpiryAt"=?, "coverLocalPath"=?, "pendingPush"=?, "overview"=?,
 		"genres"=?, "wikiUrl"=?, "status"=?, "year"=?, "completionDate"=?,
 		"rating"=?, "summary"=?, "lastSyncAt"=?, "updatedAt"=?
 		WHERE "id"=?`,
-		pageID, title, clean, toNullInt(firstInt(in.TmdbID, existing.TmdbID)),
-		toNullString(domain.FirstNonNil(in.PosterURL, existing.PosterURL)),
-		toNullString(domain.FirstNonNil(in.CoverExpiryAt, existing.CoverExpiryAt)),
-		toNullString(domain.FirstNonNil(in.CoverLocalPath, existing.CoverLocalPath)),
-		boolToInt(pending),
-		toNullString(domain.FirstNonNil(in.Overview, existing.Overview)),
-		finalGenres, toNullString(domain.FirstNonNil(in.WikiURL, existing.WikiURL)),
-		status, toNullInt(firstInt(in.Year, existing.Year)),
-		toNullString(domain.FirstNonNil(in.CompletionDate, existing.CompletionDate)),
-		toNullFloat(rating), toNullString(domain.FirstNonNil(in.Summary, existing.Summary)),
+		pageID, title, clean, toNullInt(tmdbID),
+		toNullString(posterURL), toNullString(coverExpiry), toNullString(coverLocal),
+		boolToInt(pending), toNullString(overview),
+		finalGenres, toNullString(wikiURL), status, toNullInt(year),
+		toNullString(compDate), toNullFloat(rating), toNullString(summary),
 		toNullMillis(lastSync), nowMs, existing.ID)
 	if err != nil {
 		return nil, err

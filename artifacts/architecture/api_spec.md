@@ -122,7 +122,8 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 | :--- | :--- | :--- |
 | `Título` | `title` | Nombre de película, opcionalmente `Título (YYYY)` |
 | `Portada` | `files` | URL del póster oficial en TMDB |
-| `Resumen` | `rich_text` | Sinopsis en español |
+| `Sinopsis` / `Overview` | `rich_text` | Sinopsis de TMDB en español (separada de `Mi Resumen` / `Reseña` / bloques de usuario) |
+| `Mi Resumen` / `Reseña` | `rich_text` / cuerpo | Opinión o reseña personal (respaldada por `blocks.children`) |
 | `Géneros` | `select` / `multi_select` | Género principal o etiquetas |
 | `Link` | `url` | URL a Wikipedia en español |
 | `Año` | `number` | Año de estreno |

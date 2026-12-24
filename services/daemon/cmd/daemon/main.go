@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	gosync "sync"
 	"syscall"
 	"time"
 
@@ -33,32 +32,40 @@ import (
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/platform/scheduler"
 )
 
-type gamesSyncAdapter struct{ svc *syncfeat.NotionSyncService }
+type gamesSyncAdapter struct{ coord *syncfeat.SyncCoordinator }
 
 func (a gamesSyncAdapter) SyncGames(ctx context.Context, force bool) (games.GameSyncStats, error) {
-	st, err := a.svc.SyncGames(ctx, force)
+	st, err := a.coord.SyncGames(ctx, force)
 	return games.GameSyncStats{
 		Processed:      st.Processed,
 		Updated:        st.Updated,
 		Created:        st.Created,
+		Deleted:        st.Deleted,
+		BlocksRead:     st.BlocksRead,
+		Errors:         st.Errors,
 		GamesProcessed: st.GamesProcessed,
 		GamesUpdated:   st.GamesUpdated,
 		GamesCreated:   st.GamesCreated,
+		GamesDeleted:   st.GamesDeleted,
 		DurationMs:     st.DurationMs,
 	}, err
 }
 
-type moviesSyncAdapter struct{ svc *syncfeat.NotionSyncService }
+type moviesSyncAdapter struct{ coord *syncfeat.SyncCoordinator }
 
 func (a moviesSyncAdapter) SyncMovies(ctx context.Context, force bool) (movies.MovieSyncStats, error) {
-	st, err := a.svc.SyncMovies(ctx, force)
+	st, err := a.coord.SyncMovies(ctx, force)
 	return movies.MovieSyncStats{
 		Processed:       st.Processed,
 		Updated:         st.Updated,
 		Created:         st.Created,
+		Deleted:         st.Deleted,
+		BlocksRead:      st.BlocksRead,
+		Errors:          st.Errors,
 		MoviesProcessed: st.MoviesProcessed,
 		MoviesUpdated:   st.MoviesUpdated,
 		MoviesCreated:   st.MoviesCreated,
+		MoviesDeleted:   st.MoviesDeleted,
 		DurationMs:      st.DurationMs,
 	}, err
 }
@@ -106,7 +113,9 @@ func run() error {
 	backupRepo := sqlite.NewBackupRepo(db)
 
 	// Adaptadores externos.
-	notionClient := notion.NewClient(cfg.NotionToken, nil)
+	notionClient := notion.NewClient(cfg.NotionToken, nil).
+		WithDatabaseHint(cfg.NotionDatabaseIDGames, "videojuegos").
+		WithDatabaseHint(cfg.NotionDatabaseIDMovies, "peliculas")
 	steamClient := steam.NewClient(cfg.SteamKey, nil)
 	rawgClient := metadata.NewRawgClient(cfg.RawgKey, nil)
 	tmdbClient := metadata.NewTmdbClient(cfg.TmdbKey, nil)
@@ -115,26 +124,24 @@ func run() error {
 	geminiClient := ai.NewGeminiClient(cfg.GeminiAPIKey, cfg.GeminiDefaultModel, nil)
 	coverCache := mediaadapter.NewLocalCoverCache(cfg.CoversDir, nil)
 
-	// Hub SSE y servicios de aplicación.
+	// Hub SSE y servicios de aplicación serializados vía SyncCoordinator.
 	eventsHub := events.NewHub(10 * time.Second)
 	enrichSvc := enrich.NewService(geminiClient, gameRepo, movieRepo, aiEnrichRepo, aiSettingsRepo, eventsHub, cfg.GeminiAPIKey, cfg.GeminiDefaultModel)
-	notionSyncSvc := syncfeat.NewNotionSyncService(notionClient, gameRepo, movieRepo, eventsHub, cfg.NotionDatabaseIDGames, cfg.NotionDatabaseIDMovies)
+	notionSyncSvc := syncfeat.NewNotionSyncService(notionClient, gameRepo, movieRepo, eventsHub, cfg.NotionDatabaseIDGames, cfg.NotionDatabaseIDMovies).WithCoverCache(coverCache)
 	steamPushSvc := syncfeat.NewSteamPushService(steamClient, notionClient, rawgClient, hltbClient, wikiClient, gameRepo, eventsHub, cfg.SteamUserID, cfg.NotionDatabaseIDGames)
 	movieMetaSvc := syncfeat.NewMovieMetadataService(notionClient, tmdbClient, wikiClient, movieRepo, eventsHub, cfg.NotionDatabaseIDMovies)
+	coordinator := syncfeat.NewCoordinator(notionSyncSvc, steamPushSvc, movieMetaSvc)
 
-	var bgWG gosync.WaitGroup
-	var onGameSync func(ctx context.Context, gameID string)
+	var onGameSync func(ctx context.Context, gameID string) error
 	if cfg.NotionToken != "" && cfg.NotionDatabaseIDGames != "" {
-		onGameSync = func(ctx context.Context, gameID string) {
-			bgWG.Add(1)
-			go func() {
-				defer bgWG.Done()
-				pctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				if _, err := steamPushSvc.SyncGameToNotion(pctx, gameID); err != nil {
-					logger.Warn("steam_live_push_error", "gameId", gameID, "error", err)
-				}
-			}()
+		onGameSync = func(ctx context.Context, gameID string) error {
+			pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			_, err := coordinator.SyncSingleGameToNotion(pctx, gameID)
+			if err != nil {
+				logger.Warn("steam_live_push_error", "gameId", gameID, "error", err)
+			}
+			return err
 		}
 	}
 	liveSvc := live.NewService(steamClient, sessionRepo, dailyRepo, gameRepo, eventsHub, cfg.SteamUserID, time.Duration(cfg.SteamGracePeriodMs)*time.Millisecond, onGameSync)
@@ -145,10 +152,10 @@ func run() error {
 	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", gate.Healthz)
-	games.NewHandler(gameRepo, aiEnrichRepo, gamesSyncAdapter{notionSyncSvc}, enrichSvc, eventsHub).RegisterRoutes(mux)
-	movies.NewHandler(movieRepo, aiEnrichRepo, moviesSyncAdapter{notionSyncSvc}, enrichSvc, eventsHub).RegisterRoutes(mux)
+	games.NewHandler(gameRepo, aiEnrichRepo, gamesSyncAdapter{coordinator}, enrichSvc, eventsHub).RegisterRoutes(mux)
+	movies.NewHandler(movieRepo, aiEnrichRepo, moviesSyncAdapter{coordinator}, enrichSvc, eventsHub).RegisterRoutes(mux)
 	live.NewHandler(liveSvc).RegisterRoutes(mux)
-	syncfeat.NewHandler(notionSyncSvc, steamPushSvc, movieMetaSvc, eventsHub).RegisterRoutes(mux)
+	syncfeat.NewHandler(coordinator, eventsHub).RegisterRoutes(mux)
 	eventsHub.RegisterRoutes(mux)
 	enrich.NewHandler(enrichSvc).RegisterRoutes(mux)
 	settings.NewHandler(cfg, aiSettingsRepo, geminiClient, startedAt).RegisterRoutes(mux)
@@ -176,19 +183,13 @@ func run() error {
 				return err
 			},
 			SyncCycle: func(jctx context.Context, forceFull bool) error {
-				if _, err := notionSyncSvc.SyncGames(jctx, forceFull); err != nil {
-					logger.Warn("scheduler_games_sync_error", "error", err)
+				if _, _, err := coordinator.SyncAllNotion(jctx, forceFull); err != nil {
+					logger.Warn("scheduler_notion_sync_error", "error", err)
 				}
 				if jctx.Err() != nil {
 					return jctx.Err()
 				}
-				if _, err := notionSyncSvc.SyncMovies(jctx, forceFull); err != nil {
-					logger.Warn("scheduler_movies_sync_error", "error", err)
-				}
-				if jctx.Err() != nil {
-					return jctx.Err()
-				}
-				if _, err := steamPushSvc.SyncSteamToNotion(jctx); err != nil {
+				if _, err := coordinator.SyncSteamToNotion(jctx); err != nil {
 					logger.Warn("scheduler_steam_push_error", "error", err)
 				}
 				return nil
@@ -245,7 +246,6 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http_shutdown_error", "error", err)
 	}
-	bgWG.Wait()
 	logger.Info("daemon_stopped")
 	select {
 	case err := <-srvErrCh:
