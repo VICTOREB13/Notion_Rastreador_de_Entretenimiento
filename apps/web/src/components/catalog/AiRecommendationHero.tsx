@@ -1,10 +1,17 @@
 "use client";
 
-import React from "react";
-import { Sparkles, ArrowRight, Compass, Film } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Sparkles, ArrowRight, Film, Gamepad2, Star, Clock, CalendarCheck } from "lucide-react";
 import { SpotlightCard } from "../brand/SpotlightCard";
 import { ShinyText } from "../brand/ShinyText";
-import { cn } from "@/lib/utils";
+import {
+  cn,
+  formatDate,
+  formatHours,
+  formatRating,
+  getPersonalReview,
+  getRatingAriaLabel,
+} from "@/lib/utils";
 import type { GameItem, MovieItem } from "@/lib/types";
 
 export interface AiRecommendationHeroProps {
@@ -26,25 +33,28 @@ export function AiRecommendationHero({
   onSelectItem,
   className,
 }: AiRecommendationHeroProps) {
-  // Resolver el item activo y su tipo ("GAME" o "MOVIE")
   const activeItem = item || game || movie || null;
-  if (!activeItem) return null;
-
   const isMovie = itemType === "MOVIE" || Boolean(movie && !game && !item);
   const type: "GAME" | "MOVIE" = isMovie ? "MOVIE" : "GAME";
 
-  const aiData = activeItem.aiEnrichment;
-  const gameItem = !isMovie ? (activeItem as GameItem) : null;
-  const movieItem = isMovie ? (activeItem as MovieItem) : null;
-
-  const pitch =
-    aiData?.personalizedPitch ||
-    (isMovie
-      ? movieItem?.overview || movieItem?.summary || "Película destacada según las preferencias cinematográficas de tu biblioteca."
-      : "Título pendiente de explorar según el estado y catálogo de tu biblioteca.");
-
-  const vibeTags = (aiData?.vibeTags || []).slice(0, 3);
+  const gameItem = !isMovie ? (activeItem as GameItem | null) : null;
+  const movieItem = isMovie ? (activeItem as MovieItem | null) : null;
   const coverImage = isMovie ? movieItem?.posterUrl : gameItem?.coverUrl;
+
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [coverImage]);
+
+  if (!activeItem) return null;
+
+  const aiData = activeItem.aiEnrichment;
+  const personalReview = getPersonalReview(activeItem);
+  const aiPitch = aiData?.personalizedPitch?.trim() || "";
+  const formattedRating = formatRating(activeItem.rating);
+  const completedLabel = formatDate(activeItem.completionDate ?? activeItem.completedAt);
+  const vibeTags = (aiData?.vibeTags || []).slice(0, 3);
 
   const handleSelect = () => {
     if (onSelectItem) {
@@ -56,117 +66,129 @@ export function AiRecommendationHero({
 
   return (
     <SpotlightCard
-      as="div"
-      role="button"
-      tabIndex={0}
-      aria-label={`Ver detalles de ${activeItem.title}`}
-      onClick={handleSelect}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleSelect();
-        }
-      }}
+      as="article"
+      spotlightColor={isMovie ? "rgba(1, 180, 228, 0.08)" : "rgba(239, 68, 68, 0.08)"}
       className={cn(
-        "relative overflow-hidden p-6 sm:p-8 border border-zinc-200 dark:border-white/10 bg-linear-to-br from-rose-50/70 via-white to-zinc-50 dark:from-zinc-900 dark:via-[#111113] dark:to-zinc-950 cursor-pointer group/hero transition-all duration-200 hover:border-zinc-300 dark:hover:border-white/20",
-        isMovie && "from-sky-50/70 via-white to-zinc-50 dark:from-sky-950/40 dark:via-[#111113] dark:to-zinc-950 hover:border-sky-500/30",
+        "catalog-card group p-5 sm:p-7 border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111113]",
+        isMovie
+          ? "hover:border-sky-500/40 dark:hover:border-sky-500/35"
+          : "hover:border-rose-500/40 dark:hover:border-rose-500/35",
         className
       )}
     >
-      {/* Background Cover/Poster Overlay */}
-      {coverImage && (
+      <div className="relative z-10 flex flex-col md:flex-row gap-6 md:items-center">
         <div
-          className="absolute inset-0 bg-cover bg-center opacity-10 dark:opacity-15 blur-sm pointer-events-none transform scale-105"
-          style={{ backgroundImage: `url(${coverImage})` }}
-        />
-      )}
-
-      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          {/* Badge Contextual */}
-          {isMovie ? (
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/25 dark:border-sky-500/30 text-sky-600 dark:text-sky-300 text-xs font-semibold mb-3">
-              <Film className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-              <span>Selección Cinematográfica IA: ¿Por qué verla hoy?</span>
-            </div>
+          className={cn(
+            "shrink-0 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10",
+            isMovie ? "w-32 sm:w-36 aspect-[2/3]" : "w-full md:w-72 lg:w-80 aspect-video"
+          )}
+        >
+          {coverImage && !imageError ? (
+            <img
+              src={coverImage}
+              alt={activeItem.title}
+              decoding="async"
+              onError={() => setImageError(true)}
+              className="catalog-card-media w-full h-full object-cover"
+            />
           ) : (
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/25 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-semibold mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
-              <span>Recomendación Contextual IA: ¿Por qué jugarlo hoy?</span>
+            <div className="w-full h-full flex items-center justify-center text-zinc-500 dark:text-zinc-400">
+              {isMovie ? <Film className="w-8 h-8" aria-hidden="true" /> : <Gamepad2 className="w-8 h-8" aria-hidden="true" />}
             </div>
           )}
+        </div>
 
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-zinc-900 dark:text-zinc-100 tracking-tight flex items-center flex-wrap gap-2">
-            <ShinyText speed={5}>{activeItem.title}</ShinyText>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold border",
+                isMovie
+                  ? "bg-sky-500/10 border-sky-500/25 text-sky-700 dark:text-sky-300"
+                  : "bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300"
+              )}
+            >
+              {isMovie ? <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+              <span>{aiPitch ? "Resumen IA destacado" : "Destacado"}</span>
+            </span>
+
+            {aiData?.modelUsed && (
+              <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
+                {aiData.modelUsed}
+              </span>
+            )}
+
+            {formattedRating && (
+              <span
+                className="tabular-figures inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 font-semibold"
+                aria-label={getRatingAriaLabel(activeItem.rating)}
+              >
+                <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" aria-hidden="true" />
+                {formattedRating}
+              </span>
+            )}
+          </div>
+
+          <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-zinc-900 dark:text-zinc-100 tracking-tight flex items-baseline flex-wrap gap-2">
+            <ShinyText>{activeItem.title}</ShinyText>
             {isMovie && movieItem?.year && (
-              <span className="text-lg font-normal text-zinc-500 dark:text-zinc-400 font-mono">
+              <span className="tabular-figures text-base font-medium text-zinc-600 dark:text-zinc-400">
                 ({movieItem.year})
               </span>
             )}
           </h2>
 
-          <p className="mt-3 text-sm sm:text-base text-zinc-700 dark:text-zinc-300 leading-relaxed italic">
-            "{pitch}"
+          {personalReview && (
+            <p className="prose-notes text-sm sm:text-base text-zinc-800 dark:text-zinc-200 line-clamp-2">
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">Mi opinión: </span>
+              {personalReview}
+            </p>
+          )}
+
+          <p className="prose-notes text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2">
+            {aiPitch ||
+              (isMovie
+                ? movieItem?.overview || "Película destacada de tu biblioteca."
+                : "Título destacado de tu biblioteca.")}
           </p>
 
-          <div className="flex flex-wrap items-center gap-2 mt-4 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-3 text-xs tabular-figures text-zinc-600 dark:text-zinc-400">
+            {!isMovie && gameItem && (
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-800 dark:text-zinc-200">
+                <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {formatHours(gameItem.playtimeForever)}
+              </span>
+            )}
+            {completedLabel && (
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                <CalendarCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {completedLabel}
+              </span>
+            )}
             {vibeTags.map((tag) => (
               <span
                 key={tag}
-                className={cn(
-                  "px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border transition-colors duration-150 select-none",
-                  isMovie
-                    ? "border-zinc-200 dark:border-white/10 hover:border-sky-500/30 text-sky-600 dark:text-sky-300"
-                    : "border-zinc-200 dark:border-white/10 hover:border-rose-500/30 text-rose-600 dark:text-rose-300"
-                )}
+                className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300"
               >
-                Vibe: {tag}
+                {tag}
               </span>
             ))}
-
-            {!isMovie && aiData?.completionEstimateWeeks && (
-              <span className="px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 text-zinc-700 dark:text-zinc-300 flex items-center gap-1 transition-colors duration-150 select-none">
-                <Compass className="w-3 h-3 text-zinc-400" />
-                Tiempo Estimado: ~{aiData.completionEstimateWeeks} semanas
-              </span>
-            )}
-
-            {!isMovie && gameItem?.platform && (
-              <span className="px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hidden sm:inline-flex select-none">
-                Plataforma: {gameItem.platform}
-              </span>
-            )}
-
-            {isMovie && movieItem?.status && (
-              <span className="px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 select-none">
-                Estado: {movieItem.status}
-              </span>
-            )}
-
-            {isMovie && movieItem?.rating && (
-              <span className="px-2.5 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/25 text-amber-600 dark:text-amber-400 select-none">
-                ★ {movieItem.rating}
-              </span>
-            )}
           </div>
         </div>
 
         {(onSelectItem || onSelectGame) && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleSelect();
-            }}
+            onClick={handleSelect}
             className={cn(
-              "group self-start md:self-center shrink-0 flex items-center gap-2 px-5 py-3 rounded-full text-white font-medium text-xs sm:text-sm shadow-card hover:shadow-card-hover hover:-translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer",
+              "card-action self-start md:self-center shrink-0 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-semibold text-sm shadow-xs active:scale-[0.97] transition-[background-color,transform] duration-150 ease-(--ease-out) cursor-pointer focus-visible:outline-none",
               isMovie
-                ? "bg-sky-600 hover:bg-sky-500 hover:shadow-sky-500/25"
-                : "bg-rose-600 hover:bg-rose-500 hover:shadow-rose-500/25"
+                ? "bg-sky-600 hover:bg-sky-500"
+                : "bg-rose-600 hover:bg-rose-500"
             )}
           >
-            <span>{isMovie ? "Explorar Ficha y Sinopsis" : "Explorar Ficha y Tropos"}</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
+            <span>Ver ficha</span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
         )}
       </div>

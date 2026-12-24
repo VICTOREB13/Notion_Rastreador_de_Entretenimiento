@@ -1,28 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Outfit, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
+import { JetBrains_Mono } from "next/font/google";
 import { QueryProvider } from "@/providers/QueryProvider";
-import "lenis/dist/lenis.css";
+import { ThemeProvider } from "@/providers/ThemeProvider";
+import { ScrollToTop } from "@/components/layout/ScrollToTop";
 import "./globals.css";
 
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-display",
+const allo = localFont({
+  src: "./fonts/AlloVariableFriendly.woff2",
+  weight: "100 900",
   display: "swap",
-  weight: ["500", "600", "700", "800", "900"],
-});
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-  weight: ["400", "500", "600", "700"],
+  variable: "--font-allo",
+  preload: true,
+  adjustFontFallback: "Arial",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
@@ -31,7 +28,7 @@ export const metadata: Metadata = {
   ),
   title: "Victor Engineer | Rastreador de Entretenimiento",
   description:
-    "Showcase personal y centro de mando para videojuegos, cine y series de tiempo con enriquecimiento contextual por Gemini IA.",
+    "Biblioteca personal de videojuegos y películas con reseñas, métricas de juego y resúmenes contextuales con IA.",
   icons: {
     icon: [{ url: "/brand/ve-isotipo-red.svg", type: "image/svg+xml" }],
     apple: [{ url: "/brand/ve-isotipo-red.svg", type: "image/svg+xml" }],
@@ -40,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Victor Engineer | Rastreador de Entretenimiento",
     description:
-      "Centro de comando y telemetría para videojuegos, cinefilia y series de tiempo con enriquecimiento contextual por Gemini IA.",
+      "Biblioteca personal de videojuegos y películas con reseñas, métricas de juego y resúmenes contextuales con IA.",
     siteName: "Victor Engineer Entertainment",
     locale: "es_ES",
     type: "website",
@@ -49,13 +46,9 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Victor Engineer | Rastreador de Entretenimiento",
     description:
-      "Centro de comando y telemetría para videojuegos, cinefilia y series de tiempo con enriquecimiento contextual por Gemini IA.",
+      "Biblioteca personal de videojuegos y películas con reseñas, métricas de juego y resúmenes contextuales con IA.",
   },
 };
-
-import { ThemeProvider } from "@/providers/ThemeProvider";
-import { SmoothScroll } from "@/components/layout/SmoothScroll";
-import { ScrollToTop } from "@/components/layout/ScrollToTop";
 
 export const viewport: Viewport = {
   colorScheme: "light dark",
@@ -76,20 +69,17 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${outfit.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${allo.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="bg-zinc-50 dark:bg-[#09090B] font-sans text-zinc-900 dark:text-zinc-100 antialiased selection:bg-rose-500/20 selection:text-rose-400 min-h-screen">
+      <body className="bg-zinc-50 dark:bg-[#09090B] font-sans text-zinc-900 dark:text-zinc-100 antialiased selection:bg-rose-500/20 selection:text-rose-600 dark:selection:text-rose-300 min-h-screen">
         <ThemeProvider defaultTheme="system">
-          <SmoothScroll>
-            <QueryProvider>{children}</QueryProvider>
-            <ScrollToTop />
-          </SmoothScroll>
+          <QueryProvider>{children}</QueryProvider>
+          <ScrollToTop />
         </ThemeProvider>
       </body>
     </html>
   );
 }
-

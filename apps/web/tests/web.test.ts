@@ -7,10 +7,11 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     expect(result).toBe("bg-red-500 p-2 text-white");
   });
 
-  test("formatHours formats null, zero, and positive hours cleanly", () => {
-    expect(formatHours(null)).toBe("0 hrs");
-    expect(formatHours(undefined)).toBe("0 hrs");
+  test("formatHours formats null, zero, and positive hours consistently with 1 decimal", () => {
+    expect(formatHours(null)).toBe("0.0 hrs");
+    expect(formatHours(undefined)).toBe("0.0 hrs");
     expect(formatHours(0)).toBe("0.0 hrs");
+    expect(formatHours(12)).toBe("12.0 hrs");
     expect(formatHours(14.8)).toBe("14.8 hrs");
     expect(formatHours(25.6)).toBe("25.6 hrs");
   });
@@ -753,19 +754,25 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     const fs = await import("fs");
     const path = await import("path");
 
-    // 1. AnalyticsModal exists and adheres to specifications
+    // 1. AnalyticsModal exists and adheres to specifications (decomposed <300 LoC)
     const analyticsModalPath = path.resolve(__dirname, "../src/components/analytics/AnalyticsModal.tsx");
+    const analyticsKpiPath = path.resolve(__dirname, "../src/components/analytics/AnalyticsKpiGrid.tsx");
+    const analyticsTopPath = path.resolve(__dirname, "../src/components/analytics/AnalyticsTopGames.tsx");
+    const analyticsGenrePath = path.resolve(__dirname, "../src/components/analytics/AnalyticsGenreBreakdown.tsx");
     expect(fs.existsSync(analyticsModalPath)).toBe(true);
 
     const analyticsContent = fs.readFileSync(analyticsModalPath, "utf-8");
+    const kpiContent = fs.readFileSync(analyticsKpiPath, "utf-8");
+    const topContent = fs.readFileSync(analyticsTopPath, "utf-8");
+    const genreContent = fs.readFileSync(analyticsGenrePath, "utf-8");
     expect(analyticsContent).toContain("useAnalyticsQuery");
-    expect(analyticsContent).toContain("Total Horas");
-    expect(analyticsContent).toContain("Total Juegos");
-    expect(analyticsContent).toContain("Total Películas");
-    expect(analyticsContent).toContain("Top 5 Juegos Más Jugados");
-    expect(analyticsContent).toContain("Desglose de Géneros Destacados");
+    expect(kpiContent).toContain("Total horas");
+    expect(kpiContent).toContain("Total juegos");
+    expect(kpiContent).toContain("Total películas");
+    expect(topContent).toContain("Top 5 juegos");
+    expect(genreContent).toContain("Géneros destacados");
     expect(analyticsContent).toContain("DialogModal");
-    expect(analyticsContent).toContain("maxPlaytime");
+    expect(topContent).toContain("maxPlaytime");
 
     // 2. Mobile polish & touch ergonomics verification
     expect(analyticsContent).toContain("maxWidth=\"max-w-3xl\"");
@@ -922,29 +929,32 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     const fs = await import("fs");
     const path = await import("path");
 
-    // 1. AiRecommendationHero exists and supports contextual interactions
+    // 1. AiRecommendationHero exists and uses semantic <article> + .card-action (no nested role="button")
     const heroPath = path.resolve(__dirname, "../src/components/catalog/AiRecommendationHero.tsx");
     expect(fs.existsSync(heroPath)).toBe(true);
     const heroContent = fs.readFileSync(heroPath, "utf-8");
     expect(heroContent).toContain("vibeTags");
-    expect(heroContent).toContain('role="button"');
+    expect(heroContent).toContain('as="article"');
+    expect(heroContent).toContain("card-action");
+    expect(heroContent).not.toContain('role="button"');
     expect(heroContent).toContain("cursor-pointer");
 
-    // 2. page.tsx selects contextual featuredItem based on active category
+    // 2. page.tsx delegates contextual featuredItem selection to showcaseHelpers
     const pagePath = path.resolve(__dirname, "../src/app/page.tsx");
+    const helpersPath = path.resolve(__dirname, "../src/components/showcase/showcaseHelpers.ts");
     const pageContent = fs.readFileSync(pagePath, "utf-8");
-    expect(pageContent).toContain('category === "MOVIES"');
-    expect(pageContent).toContain('category === "GAMES"');
-    expect(pageContent).toContain('category === "ALL"');
+    const helpersContent = fs.readFileSync(helpersPath, "utf-8");
+    expect(helpersContent).toContain('category === "MOVIES"');
+    expect(helpersContent).toContain('category === "GAMES"');
     expect(pageContent).toContain("featuredItem");
 
     // 3. AnalyticsModal renders cinefilia cards and unified metrics
-    const analyticsModalPath = path.resolve(__dirname, "../src/components/analytics/AnalyticsModal.tsx");
-    const analyticsModalContent = fs.readFileSync(analyticsModalPath, "utf-8");
-    expect(analyticsModalContent).toContain("Total Películas");
-    expect(analyticsModalContent).toContain("Horas de Cine");
-    expect(analyticsModalContent).toContain("estimatedWatchTimeHours");
-    expect(analyticsModalContent).toContain("movieCompletionRate");
+    const kpiPath = path.resolve(__dirname, "../src/components/analytics/AnalyticsKpiGrid.tsx");
+    const kpiContent = fs.readFileSync(kpiPath, "utf-8");
+    expect(kpiContent).toContain("Total películas");
+    expect(kpiContent).toContain("Horas de cine");
+    expect(kpiContent).toContain("estimatedWatchTimeHours");
+    expect(kpiContent).toContain("movieCompletionRate");
 
     // 4. TelemetryModal integrates Batch AI Enrich & Backup Snapshot Download
     const telemetryModalPath = path.resolve(__dirname, "../src/components/settings/TelemetryModal.tsx");
@@ -966,17 +976,17 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     // GameCard.tsx
     const gameCardPath = path.resolve(__dirname, "../src/components/catalog/GameCard.tsx");
     const gameCardContent = fs.readFileSync(gameCardPath, "utf-8");
-    expect(gameCardContent).toContain("active:scale-[0.985]");
-    expect(gameCardContent).toContain("motion-reduce:transform-none");
-    expect(gameCardContent).toContain("transition-opacity duration-300");
+    expect(gameCardContent).toContain("catalog-card");
+    expect(gameCardContent).toContain("catalog-card-media");
+    expect(gameCardContent).toContain("font-[inherit]");
     expect(gameCardContent).toContain("setImageLoaded");
 
     // MovieCard.tsx
     const movieCardPath = path.resolve(__dirname, "../src/components/catalog/MovieCard.tsx");
     const movieCardContent = fs.readFileSync(movieCardPath, "utf-8");
-    expect(movieCardContent).toContain("active:scale-[0.985]");
-    expect(movieCardContent).toContain("motion-reduce:transform-none");
-    expect(movieCardContent).toContain("transition-opacity duration-300");
+    expect(movieCardContent).toContain("catalog-card");
+    expect(movieCardContent).toContain("catalog-card-media");
+    expect(movieCardContent).toContain("font-[inherit]");
     expect(movieCardContent).toContain("setImageLoaded");
   });
 
@@ -1176,7 +1186,8 @@ describe("Frontend Web Utilities (@repo/web)", () => {
 
     const heroPath = path.resolve(__dirname, "../src/components/catalog/AiRecommendationHero.tsx");
     const heroContent = fs.readFileSync(heroPath, "utf-8");
-    expect(heroContent).toContain('as="div"');
+    expect(heroContent).toContain('as="article"');
+    expect(heroContent).toContain("card-action");
 
     const gameCardPath = path.resolve(__dirname, "../src/components/catalog/GameCard.tsx");
     const gameCardContent = fs.readFileSync(gameCardPath, "utf-8");
@@ -1213,12 +1224,16 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     const themeContent = fs.readFileSync(themePath, "utf-8");
     expect(themeContent).toContain("e.newValue === null");
 
+    const helpersPath = path.resolve(__dirname, "../src/components/showcase/showcaseHelpers.ts");
+    const helpersContent = fs.readFileSync(helpersPath, "utf-8");
+    expect(helpersContent).toContain(".toSorted(");
+    expect(helpersContent).not.toContain("[...games].sort(");
+    expect(helpersContent).not.toContain("[...movies].sort(");
+    const quickSyncPath = path.resolve(__dirname, "../src/components/showcase/QuickSyncButton.tsx");
+    const quickSyncContent = fs.readFileSync(quickSyncPath, "utf-8");
+    expect(quickSyncContent).toContain("Sync Notion");
     const pagePath = path.resolve(__dirname, "../src/app/page.tsx");
     const pageContent = fs.readFileSync(pagePath, "utf-8");
-    expect(pageContent).toContain(".toSorted(");
-    expect(pageContent).not.toContain("[...games].sort(");
-    expect(pageContent).not.toContain("[...movies].sort(");
-    expect(pageContent).toContain("Sync Notion");
     expect(pageContent).toContain("useTriggerSyncMutation");
     expect(pageContent).toContain("useSyncNotionMutation");
 
@@ -1240,9 +1255,9 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     expect(brandHeaderContent).toContain("lg:flex-row");
     expect(brandHeaderContent).toContain("min-w-0 flex-1");
     expect(brandHeaderContent).toContain("whitespace-nowrap");
-    expect(brandHeaderContent).toContain("Centro de comando para videojuegos, cinefilia y enriquecimiento IA.");
+    expect(brandHeaderContent).toContain("Juegos, películas y reseñas en un solo lugar.");
     expect(brandHeaderContent).toContain("lg:items-end");
-    expect(brandHeaderContent).toContain("h-9");
+    expect(brandHeaderContent).toContain("sm:h-9");
 
     const badgePath = path.resolve(__dirname, "../src/components/live/LiveGamingBadge.tsx");
     const badgeContent = fs.readFileSync(badgePath, "utf-8");
@@ -1275,7 +1290,150 @@ describe("Frontend Web Utilities (@repo/web)", () => {
     expect(liveBadgeIdx).toBeLessThan(actionsIdx);
     expect(liveSyncIdx).toBeGreaterThan(statusIdx);
     expect(liveSyncIdx).toBeLessThan(actionsIdx);
-    expect(syncNotionIdx).toBeGreaterThan(actionsIdx);
+    const quickSyncPath = path.resolve(__dirname, "../src/components/showcase/QuickSyncButton.tsx");
+    expect(fs.readFileSync(quickSyncPath, "utf-8")).toContain("Sync Notion");
+    expect(pageContent.indexOf("<QuickSyncButton", actionsIdx)).toBeGreaterThan(actionsIdx);
+  });
+
+  test("Issue #4: Allo 1.2.5 font, @theme inline, zero forbidden motion/color/RPC patterns, clean showcase & <300 LoC", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const srcRoot = path.resolve(__dirname, "../src");
+
+    // 1. Variable font file & license
+    const fontPath = path.join(srcRoot, "app/fonts/AlloVariableFriendly.woff2");
+    const oflPath = path.join(srcRoot, "app/fonts/OFL.txt");
+    expect(fs.existsSync(fontPath)).toBe(true);
+    expect(fs.existsSync(oflPath)).toBe(true);
+    expect(fs.statSync(fontPath).size).toBe(164728);
+
+    // 2. layout.tsx uses next/font/local Allo without Outfit, Plus Jakarta Sans or Lenis
+    const layout = fs.readFileSync(path.join(srcRoot, "app/layout.tsx"), "utf-8");
+    expect(layout).toContain("localFont(");
+    expect(layout).toContain("AlloVariableFriendly.woff2");
+    expect(layout).toContain("--font-allo");
+    expect(layout).toContain("adjustFontFallback: \"Arial\"");
+    expect(layout).not.toContain("Outfit");
+    expect(layout).not.toContain("Plus_Jakarta_Sans");
+    expect(layout).not.toContain("SmoothScroll");
+    expect(layout).not.toContain("lenis");
+    expect(fs.existsSync(path.join(srcRoot, "components/layout/SmoothScroll.tsx"))).toBe(false);
+
+    // 3. globals.css @theme inline & Allo utilities
+    const css = fs.readFileSync(path.join(srcRoot, "app/globals.css"), "utf-8");
+    expect(css).toContain("@theme inline");
+    expect(css).toContain("var(--font-allo)");
+    expect(css).toContain("font-optical-sizing: auto");
+    expect(css).toContain("--ease-out: cubic-bezier(0.23, 1, 0.32, 1)");
+    expect(css).toContain(".tabular-figures");
+    expect(css).toContain(".prose-notes");
+    expect(css).toContain(".eyebrow-caps");
+    expect(css).toContain(".scrollbar-none");
+    expect(css).toContain("@keyframes shiny-text-shimmer");
+    expect(css).not.toContain("cubic-bezier(0.34, 1.56");
+
+    // 4. package.json decoupled from @repo/server, hono and lenis
+    const webPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf-8"));
+    expect(webPkg.dependencies["@repo/server"]).toBeUndefined();
+    expect(webPkg.dependencies["hono"]).toBeUndefined();
+    expect(webPkg.dependencies["lenis"]).toBeUndefined();
+
+    // 5. Recursive scan across apps/web/src for forbidden patterns & <300 LoC budget
+    const collectFiles = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        return entry.isDirectory() ? collectFiles(full) : /\.(ts|tsx|css|mjs)$/.test(entry.name) ? [full] : [];
+      });
+
+    const sourceFiles = collectFiles(srcRoot);
+    const forbidden = [
+      "transition-all",
+      "purple-500",
+      "violet-",
+      "__lenis",
+      "@repo/server",
+      "hono/client",
+      "font-inherit",
+      "animate-in",
+      "animate-bounce",
+      "defaultPoints",
+      "text-[9px]",
+      "text-[10px]",
+      "hover:rotate-90",
+      "group-hover:rotate-180",
+      "group-hover:rotate-45",
+    ];
+
+    for (const file of sourceFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      const rel = path.relative(srcRoot, file);
+      const lineCount = content.split("\n").length;
+      if (file.endsWith(".css")) {
+        expect(lineCount).toBeLessThan(500);
+      } else {
+        expect(lineCount).toBeLessThan(300);
+      }
+      for (const token of forbidden) {
+        expect({ rel, token, found: content.includes(token) }).toEqual({ rel, token, found: false });
+      }
+    }
+
+    // 6. SegmentedProgressCard uses single role="progressbar" instead of 20 divs
+    const segCard = fs.readFileSync(path.join(srcRoot, "components/brand/SegmentedProgressCard.tsx"), "utf-8");
+    expect(segCard).toContain('role="progressbar"');
+    expect(segCard).not.toContain("Array.from({ length: 20 })");
+    expect(segCard).toContain("Meta {targetPercentage}%");
+
+    // 7. Single <h1> only in BrandHeader
+    const dialogSrc = fs.readFileSync(path.join(srcRoot, "components/ui/DialogModal.tsx"), "utf-8");
+    const detailSrc = fs.readFileSync(path.join(srcRoot, "components/detail/ItemDetailModal.tsx"), "utf-8");
+    expect(dialogSrc).not.toContain("<h1");
+    expect(detailSrc).not.toContain("<h1");
+    expect(detailSrc).toContain("currentItem.status");
+    expect(detailSrc).toContain("currentItem.title");
+    expect(detailSrc).toContain("safeExternalUrl");
+
+    // 8. API & SSE invariants
+    const apiSrc = fs.readFileSync(path.join(srcRoot, "lib/api.ts"), "utf-8");
+    expect(apiSrc).toContain("all: params.all ? \"true\" : undefined");
+    expect(apiSrc).toContain("/api/games");
+    expect(apiSrc).toContain("/api/movies");
+    const hooksSrc = fs.readFileSync(path.join(srcRoot, "lib/hooks.ts"), "utf-8");
+    expect(hooksSrc).toContain('queryKey: ["game"]');
+    expect(hooksSrc).toContain('queryKey: ["movie"]');
+
+    // 9. Helper unit tests: formatRating, getRatingAriaLabel, getPersonalReview, formatDate DD/MM/YYYY, safeExternalUrl
+    const { formatRating, getRatingAriaLabel, getPersonalReview, formatDate, safeExternalUrl } = await import("../src/lib/utils");
+    expect(formatRating(null)).toBe("");
+    expect(formatRating(0)).toBe("0 / 5");
+    expect(formatRating(4)).toBe("4 / 5");
+    expect(formatRating(4.5)).toBe("4.5 / 5");
+    expect(getRatingAriaLabel(4.5)).toBe("Calificación personal 4.5 de 5");
+    expect(getRatingAriaLabel(0)).toBe("Calificación personal 0 de 5");
+    expect(getPersonalReview({ summary: "A", userNotes: "B", personalSummary: "C" })).toBe("A");
+    expect(getPersonalReview({ summary: null, userNotes: "B", personalSummary: "C" })).toBe("B");
+    expect(getPersonalReview({ summary: null, userNotes: null, personalSummary: "C" })).toBe("C");
+    expect(formatDate("15/05/2024")).toContain("2024");
+    expect(formatDate("15/05/2024")).toContain("15");
+    expect(formatDate("31/02/2024")).toBe("");
+    expect(safeExternalUrl("https://example.com/a")).toBe("https://example.com/a");
+    expect(safeExternalUrl("http://example.com/b")).toBe("http://example.com/b");
+    expect(safeExternalUrl("javascript:alert(1)")).toBeNull();
+    expect(safeExternalUrl("data:text/html,<script>")).toBeNull();
+    expect(safeExternalUrl("not-a-url")).toBeNull();
+
+    // 10. Search includes personal reviews and sorting by completion date works
+    const { filterAndSortCatalogItems } = await import("../src/components/catalog/catalogFilters");
+    const sampleGames: any[] = [
+      { id: "g1", title: "Juego Uno", status: "Jugado", genres: [], completionDate: "2024-03-01", summary: "Obra maestra de narrativa", playtimeForever: 20 },
+      { id: "g2", title: "Juego Dos", status: "Jugado", genres: [], completedAt: "2025-11-10", userNotes: "Combate impecable", playtimeForever: 10 },
+    ];
+    expect(
+      filterAndSortCatalogItems({ category: "GAMES", status: "ALL", search: "Combate", sortBy: "completion", selectedGenre: null, dateRange: "ALL", games: sampleGames, movies: [] }).map((i) => i.data.id)
+    ).toEqual(["g2"]);
+    expect(
+      filterAndSortCatalogItems({ category: "GAMES", status: "ALL", search: "", sortBy: "completion", selectedGenre: null, dateRange: "ALL", games: sampleGames, movies: [] }).map((i) => i.data.id)
+    ).toEqual(["g2", "g1"]);
   });
 });
 

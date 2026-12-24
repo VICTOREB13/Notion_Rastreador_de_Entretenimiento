@@ -49,13 +49,13 @@ export function normalizeSelectOptions<T = string>(
 }
 
 export const SELECT_SIZE_CLASSES = {
-  sm: "h-8 px-2.5 text-xs rounded-xl gap-1.5",
-  md: "h-9 px-3 text-xs font-semibold rounded-xl gap-2",
-  lg: "h-11 px-4 text-sm font-semibold rounded-2xl gap-2.5",
+  sm: "h-9 px-3 text-xs rounded-xl gap-1.5",
+  md: "h-10 px-3 text-xs font-semibold rounded-xl gap-2",
+  lg: "h-11 px-4 text-sm font-semibold rounded-xl gap-2.5",
 } as const;
 
 export const SELECT_ICON_SIZES = {
-  sm: "w-3 h-3",
+  sm: "w-3.5 h-3.5",
   md: "w-3.5 h-3.5",
   lg: "w-4 h-4",
 } as const;
@@ -105,5 +105,8 @@ export function computeFallbackPopoverStyle(
     left: align === "right" ? undefined : `${clampedLeft}px`,
     right: align === "right" ? `${Math.max(8, viewportWidth - rect.right)}px` : undefined,
     minWidth: `${rect.width}px`,
+    transformOrigin: flipBlock
+      ? align === "right" ? "bottom right" : "bottom left"
+      : align === "right" ? "top right" : "top left",
   };
 }

@@ -15,7 +15,7 @@ export function SpotlightCard({
   children,
   className,
   spotlightColor,
-  spotlightSize = 340,
+  spotlightSize = 360,
   as: Component = "article",
   onClick,
   ...props
@@ -42,25 +42,27 @@ export function SpotlightCard({
     return true;
   };
 
-  const activeColor = spotlightColor || "rgba(239, 68, 68, 0.12)";
+  const activeColor = spotlightColor || "rgba(239, 68, 68, 0.08)";
 
   return (
     <Component
       ref={cardRef}
       onPointerMove={updateCoords}
-      onPointerEnter={(e) => { if (updateCoords(e)) setIsHovered(true); }}
+      onPointerEnter={(e) => {
+        if (updateCoords(e)) setIsHovered(true);
+      }}
       onPointerLeave={() => setIsHovered(false)}
       onPointerCancel={() => setIsHovered(false)}
       onClick={onClick}
       className={cn(
-        "relative overflow-hidden rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111113] text-zinc-900 dark:text-zinc-100 shadow-card hover:shadow-card-hover transition-all duration-300",
+        "relative overflow-hidden rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111113] text-zinc-900 dark:text-zinc-100 shadow-card transition-[border-color,box-shadow,transform] duration-200 ease-(--ease-out)",
         className
       )}
       {...props}
     >
       {!reducedMotion && (
         <div
-          className="pointer-events-none absolute -inset-px transition-opacity duration-300 z-10"
+          className="pointer-events-none absolute -inset-px transition-opacity duration-250 ease-(--ease-out) z-10"
           style={{
             opacity: isHovered ? 1 : 0,
             background: `radial-gradient(${spotlightSize}px circle at var(--mouse-x, -999px) var(--mouse-y, -999px), ${activeColor}, transparent 70%)`,

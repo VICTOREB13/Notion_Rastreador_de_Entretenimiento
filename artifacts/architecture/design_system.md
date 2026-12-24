@@ -8,93 +8,87 @@ tags: [proyecto, design-system, entretenimiento, ui, ux, tailwind, accesibilidad
 
 # Sistema de Diseño y Tokens UI/UX
 
-> **Living Doc (SSoT Visual):** Referencia vigente de tokens, tipografía, arquitectura de componentes (`< 300 LoC`), microinteracciones, microcopy en lenguaje claro, accesibilidad WCAG y presupuesto DOM para el frontend web en Next.js.
+> **Living Doc (SSoT Visual):** Referencia vigente de tipografía variable **Allo 1.2.5**, tokens de color y movimiento, arquitectura de componentes (`< 300 LoC`), microinteracciones, microcopy en lenguaje claro, accesibilidad WCAG 2.2 AA y presupuesto DOM para el frontend web.
 
 ## Tokens
 
 ### 1. Paleta Semántica (Modo Oscuro y Modo Claro)
 
 - **Base Neutral (Obsidian Zinc / Crisp Zinc):**
-  - *Modo Oscuro:* Background `#09090B`, superficie primaria `#111113`, superficie secundaria `#18181B`, bordes `rgba(255, 255, 255, 0.08)`, texto primario `#FAFAFA`, texto secundario `#A1A1AA`.
-  - *Modo Claro:* Background `#FAFAFA`, superficie primaria `#FFFFFF`, bordes `#E4E4E7`, texto primario `#09090B`, texto secundario `#71717A`.
-  - *Acento Primario Institucional:* `#EF4444` (Crimson / focus rings y `accent-color`).
+  - *Modo Oscuro:* Background `#09090B`, superficie primaria `#111113`, superficie secundaria `#18181B`, bordes `rgba(255, 255, 255, 0.09)`, texto primario `#FAFAFA`, texto secundario `#A1A1AA` (contraste `>= 7:1`).
+  - *Modo Claro:* Background `#FAFAFA`, superficie primaria `#FFFFFF`, bordes `rgba(0, 0, 0, 0.09)`, texto primario `#09090B`, texto secundario `#52525B` (`--muted-foreground`, contraste `>= 7:1`).
+  - *Acento Primario:* `#EF4444` (Crimson / focus rings y `primary`).
 - **Tokens del Dominio (Videojuegos y Cine):**
   - *Acento Steam:* `#66C0F4` / fondo `#1B2838`.
-  - *Acento TMDB:* `#01B4E4` / fondo `#0D253F`.
-  - *Estado "Por Jugar" / Pendiente:* `#F59E0B` (Ámbar).
-  - *Estado "Jugando" / En Curso:* `#3B82F6` (Azul).
-  - *Estado "Jugado" / Completado:* `#10B981` (Esmeralda).
+  - *Acento TMDB:* `#01B4E4` / variante accesible en claro `#0284C7` (sin acentos violetas o púrpuras).
+  - *Estados:* Pendiente `#F59E0B` (Ámbar), En curso `#3B82F6` / `sky-500` (Azul), Completado `#10B981` (Esmeralda).
 
-### 2. Plataforma Web Moderna
+### 2. Tipografía Variable Allo 1.2.5 (`AlloVariableFriendly.woff2`)
 
-- **Esquema de Color Nativo:** `color-scheme: light dark` en `:root`, sincronizado con la exportación `viewport: Viewport` en `layout.tsx`, `meta[name="color-scheme"]`, `themeColor` adaptativo (`#fafafa` / `#09090b`) y clases `.dark` / `.light`.
-- **Scrollbars Estándar W3C:** `scrollbar-color` y `scrollbar-width: thin` (contraste `>= 3:1` usando `--scrollbar-thumb` y `--scrollbar-track`) con respaldo `@supports not (scrollbar-color: auto)`.
-- **View Transitions de Tema:** Variables geométricas `--vt-x`, `--vt-y` y `--vt-r` vinculadas a `::view-transition-old(root)`, `.vt-active::view-transition-new(root)` y `@keyframes vt-expand`, respetando `@media (prefers-reduced-motion: reduce)`. La clase `.vt-active` se retira al completar `transition.finished`.
+- **Fuente Principal (`--font-allo`):** `apps/web/src/app/fonts/AlloVariableFriendly.woff2` (`164,728` bytes / `160.9 KB`, licencia SIL OFL 1.1 en `OFL.txt`), cargada vía `next/font/local` con `preload: true`, `display: "swap"`, `adjustFontFallback: "Arial"` y `weight: "100 900"`.
+- **Ejes Variables y Carácter:** Eje óptico `opsz` (`9–32`, activado globalmente con `font-optical-sizing: auto`), eje de peso `wght` (`100–900`) y redondez fija Friendly (`50`).
+- **13 Funciones OpenType:** `kern`, `liga`, `clig`, `calt`, `tnum`, `ss01`, `ss02`, `ss03`, `cv01`, `cv02`, `case`, `zero`, `frac`.
+- **Utilidades Tipográficas (`globals.css`):**
+  - `.tabular-figures`: `font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv01" 1, "cv02" 1, "ss02" 1;` para KPIs, horas, calificaciones y fechas.
+  - `.prose-notes`: `font-feature-settings: "clig" 0; line-height: 1.6; max-width: 65ch;` para opiniones personales y sinopsis.
+  - `.eyebrow-caps`: `font-feature-settings: "case" 1;` para micro-encabezados en mayúsculas.
+- **Fuente Monoespaciada (`--font-jetbrains-mono`):** `JetBrains Mono` (`400`, `500`) restringida estrictamente a `<kbd>`, versión del sistema, IDs técnicos (`Steam`, `TMDB`) y nombre del modelo IA.
+- **Mapeo Tailwind (`@theme inline`):** `--font-display` y `--font-sans` apuntan a `var(--font-allo)`; `--font-mono` apunta a `var(--font-jetbrains-mono)`. Sin sobrescrituras literales en `:root`.
+- **Escala Mínima:** Piso de `11px` únicamente en micro-etiquetas técnicas (`<kbd>`, versión, IDs), `>= 12px` en contenido legible y `14–16px` en opiniones y sinopsis.
 
-### 3. Tipografía, Radios y Relaciones de Aspecto
+### 3. Curvas de Movimiento, Sombras y Plataforma Moderna
 
-- **Marca e Imagotipo:** `Satoshi` (Bold / Black).
-- **Display, Hero y Métricas:** `Outfit` (SemiBold / Bold con `tabular-nums`).
-- **Cuerpo y Controles:** `Inter` / `Geist` (Regular con `line-height: 1.6` en sinopsis; Medium en controles).
-- **Radios:** `rounded-full` (`9999px`) para píldoras/badges, `12px` para controles e inputs, `16px` (`rounded-2xl`) para tarjetas Bento.
-- **Aspect Ratios:** Videojuegos `16:9` (`460x215`); pósters de películas `2:3` (`500x750`).
+- **Tokens de Movimiento (`:root`):**
+  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`
+  - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`
+  - `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`
+- **Sombras en 2 Capas (Contacto + Ambiente):** `--shadow-card`, `--shadow-card-hover` y `--shadow-floating` calibradas por tema.
+- **Scroll Nativo:** Sin librerías de *scroll-jacking*; `scroll-padding-top: 2rem` en `html` y `scroll-behavior: smooth` únicamente bajo `prefers-reduced-motion: no-preference`.
+- **Plataforma Moderna:** `color-scheme: light dark`, scrollbars W3C (`scrollbar-color`, `scrollbar-width: thin`), View Transitions de tema (`vt-expand`), fondo radial GPU en `body::before`, y utilidades reales `@keyframes shiny-text-shimmer`, `.surface-enter` y `.scrollbar-none`.
+- **Radios y Proporciones:** `rounded-xl` unificado en botones, controles e inputs; `rounded-2xl` en tarjetas y modales; videojuegos `16:9` (`aspect-video`) y películas `2:3` (`aspect-[2/3]` en vista Películas y `object-contain` con fondo difuminado en vista Colección).
 
 ---
 
 ## Componentes
 
-### 1. Cabecera Dual de 2 Filas (`BrandHeader.tsx`)
+### 1. Cabecera y Navegación (`BrandHeader.tsx`, `QuickSyncButton.tsx`)
 
-- Disposición responsiva `flex-col lg:flex-row lg:items-center` con columna izquierda `min-w-0 flex-1` y `whitespace-nowrap` en eyebrow (`Personal Engineering Suite` y `Obsidian & Crimson`) para evitar compresión vertical del `<h1>` en escritorio.
-- Separación explícita entre:
-  - `statusContent?: React.ReactNode`: indicadores de estado en vivo (`LiveGamingBadge` y badge SSE `Live Sync`).
-  - `actions`: comandos directos (`Sync Notion`, `ThemeToggle`, `Analíticas`, `Telemetría & IA`).
-- Navegación *Header-First* sin dock inferior flotante, despejando el área completa del catálogo.
+- **Un único `<h1>` por página** (`BrandHeader.tsx`) acompañado de eyebrow breve (`Biblioteca personal`) y subtítulo de una línea.
+- Separación entre `statusContent` (`LiveGamingBadge` como único indicador pulsante sutil cuando está en vivo + `Live Sync` estático) y `actions` (`Sync Notion`, `ThemeToggle`, `Analíticas`, `Sistema`).
+- Skip link `"Ir al catálogo"` al inicio de `page.tsx` para acceso directo por teclado.
 
-### 2. Insignia en Vivo con Contraste Dual (`LiveGamingBadge.tsx`)
+### 2. Vitrina Limpia con los 6 Datos Protagonistas
 
-- Variantes calibradas para ambos modos de color:
-  - Contenedor: `bg-emerald-50/90 dark:bg-emerald-950/60`.
-  - Etiqueta y acentos: `text-emerald-700 dark:text-emerald-400`, `text-emerald-900 dark:text-emerald-200`, `text-emerald-950 dark:text-emerald-100`.
-  - Fondo de contador/sesión: `bg-emerald-100/80 dark:bg-emerald-900/40`.
+1. **Portada limpia:** Sin insignias apiladas encima en `GameCard.tsx` ni `MovieCard.tsx`; skeleton *shimmer* mientras carga y reinicio de `imageError`/`imageLoaded` cuando cambia la URL.
+2. **Opinión personal (`summary ?? userNotes ?? personalSummary`):** Priorizada en tarjetas, Hero destacado y ficha detallada con `.prose-notes`.
+3. **Calificación personal (`/5`):** Formato consistente (`4.5 / 5`, `4 / 5`, `0 / 5`) con `.tabular-figures` y `aria-label="Calificación personal X de 5"`.
+4. **Horas jugadas:** Formato consistente con 1 decimal (`formatHours`) y barra de progreso GPU `scaleX` frente a HLTB.
+5. **Fecha de culminación (`completionDate ?? completedAt`):** Visible en juegos y películas (más `startDate` en modal) y opción de ordenamiento por fecha de culminación en `CatalogHeader.tsx`.
+6. **Resumen IA (`aiEnrichment.personalizedPitch`):** Etiquetado explícitamente junto al modelo guardado (`aiEnrichment.modelUsed` cuando existe).
 
-### 3. Barra de Filtros de 2 Niveles (`CatalogHeader.tsx`)
+### 3. Controles, Gráficos y Modales Nativos
 
-- **Nivel 1:** `SpringSegmentedControl` de categorías a la izquierda; selector de ordenamiento y landmark `<search role="search">` (`type="search"`, `inputMode="search"`, `enterKeyHint="search"`, insignia `<kbd>Ctrl+K</kbd>`) a la derecha.
-- **Nivel 2:** Contenedor con `max-w-full overflow-x-auto` para `SpringSegmentedControl` de estado indivisible (`Todos`, `En Curso`, `Pendientes`, `Completados`), selector buscable de géneros con conteo (`CustomSelect`), filtro de rangos de fechas (`DATE_RANGE_OPTIONS`: `ALL`, `2026`, `2025`, `2024`, `2020-2023`, `2010-2019`, `CLASSIC`) y botón reactivo `Limpiar filtros` con badge numérico.
-- Breakpoints alineados a `lg:flex-row` para mantener simetría entre tablet y escritorio.
+- **Tarjetas Bento (`GameCard.tsx`, `MovieCard.tsx`):** Raíz `<article>` con `.card-action::after`, sin halo radial en cada tarjeta (reservado al Hero), elevación hover de `2px` y zoom `1.03` bajo `@media (hover: hover) and (pointer: fine)` con un solo bloque de transición CSS.
+- **Hero Destacado (`AiRecommendationHero.tsx`):** `SpotlightCard` como `<article>` con `.card-action` en el único `<button>` (`"Ver ficha"`), evitando botones anidados.
+- **Gráfico de Ritmo (`DarkIslandSplineCard.tsx`):** Sin datos ficticios; skeleton de carga, estado vacío honesto, puntos accesibles por teclado (`tabIndex`, `onFocus`/`onBlur`) y toque, `role="tooltip"` con `translate3d` y resumen `sr-only`.
+- **Progreso Segmentado (`SegmentedProgressCard.tsx`):** Una sola barra `role="progressbar"` con `mask-image` segmentado y relleno `scaleX` (ahorro de `19` nodos DOM respecto a segmentos individuales).
+- **Modales (`DialogModal.tsx`, `ItemDetailModal.tsx`, `AnalyticsModal.tsx`, `TelemetryModal.tsx`):** Basados en `<dialog>` nativo con `<h2>` en títulos de modal, entrada `220ms` / salida `150ms` vía `--ease-out`, `overscroll-behavior: contain` y `role="alert"` en banners de error.
+- **Selectores (`CustomSelect.tsx`) y Segmentos (`SpringSegmentedControl.tsx`):** Popover nativo con `transform-origin` consciente del ancla y `@starting-style` (`180ms` entrada / `140ms` salida); píldora segmentada con `220ms var(--ease-out)` sin rebote ni deformación.
+- **Desacople RPC (`apps/web/src/lib/api.ts`):** Cliente `fetch()` nativo tipado con `types.ts`, soporte `all=true` para evitar truncamientos, invalidación SSE de `["game"]` y `["movie"]` en `hooks.ts`, y validación `safeExternalUrl` (`http:` / `https:`).
 
-### 4. Bento Cards Semánticas (`SpotlightCard`, `GameCard`, `MovieCard`)
+### 4. Directiva Anti-Slop de Microcopy (Plain Language)
 
-- Raíz `<article>` con patrón de botón estirado (`<button type="button" className="card-action">` + `.card-action::after` + `:has(.card-action)`) para interacción accesible por teclado y mouse sin listeners redundantes.
-- Efectos de iluminación mediante variables CSS nativas (`--mouse-x`, `--mouse-y`) para evitar re-renders innecesarios.
-- Microinteracción táctil `active:scale-[0.985]` con respeto `motion-reduce:transform-none` y carga de portadas con `decoding="async"` y cross-fade compuesto (`opacity`/`transform`).
+- **Encabezados:** Máximo 5 palabras directas.
+- **Subtítulos:** Máximo 1 línea concisa.
+- **Botones / CTAs:** 1–2 palabras físicas (*Ver ficha*, *Limpiar*, *Reintentar*, *Descargar*, *Cerrar*).
+- **Errores:** 1 frase clara en `role="alert"` con acción de recuperación cuando aplica.
 
-### 5. Modales, Popovers y Controles Segmentados Nativos
+### 5. Checklist de Validación Visual, WCAG 2.2 AA y Rendimiento
 
-- **`DialogModal.tsx` e `ItemDetailModal.tsx`:** Implementados sobre `<dialog>` nativo en Top Layer (`showModal()`, `useId()`, `closedby`, `overscroll-behavior: contain`, `dialog::backdrop`, animación `@starting-style` + `allow-discrete`) con respaldo de puntero para cierre *light-dismiss* fuera de `getBoundingClientRect()`.
-- **`CustomSelect.tsx`:** Lista de opciones en Top Layer vía `popover="auto"` y CSS Anchor Positioning (`anchorName`, `positionAnchor`, `position-area: block-end span-inline-end`, `position-try-fallbacks: flip-block, flip-inline`) con respaldo `@supports`. Navegación completa con `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Escape` y `aria-activedescendant`.
-- **`SpringSegmentedControl.tsx`:** *Roving tabindex* (`tabIndex={0 | -1}`), navegación `ArrowLeft`/`ArrowRight`/`Home`/`End` consciente de RTL y píldora posicionada con CSS Anchor Positioning (`@supports (left: anchor(left))`) con respaldo `offsetLeft`.
-
-### 6. Observación de Scroll y Fondo GPU
-
-- **`ScrollToTop.tsx`:** Posicionado en `bottom-8` y activado por centinela `IntersectionObserver` (`300px`), restaurando el foco a `<main>` al ocultarse.
-- **Fondo Fijo GPU:** Renderizado en `body::before` (`position: fixed; inset: 0; pointer-events: none; z-index: -1`) evitando `background-attachment: fixed`.
-
-### 7. Directiva Anti-Slop de Microcopy (Plain Language)
-
-- Prohibida la retórica inflada o de marketing genérico en UI.
-- **Títulos y encabezados:** Máximo **5 palabras** directas e informativas.
-- **Subtítulos y descripciones:** Máximo **1 línea** concisa.
-- **Botones / CTAs:** **1 o 2 palabras** de acción física directa (*Guardar*, *Sincronizar*, *Limpiar*).
-- **Mensajes de error y alertas:** **1 frase concreta** sin jerga opaca.
-
-### 8. Checklist de Validación Visual, WCAG y Rendimiento
-
-- [x] **Presupuesto DOM:** `< 800` nodos óptimo en vista principal (`< 1400` límite fatal; medidos `443` nodos en shell estático y `1,006` nodos con 12 tarjetas + Hero).
-- [x] **Accesibilidad WCAG 2.1 AA:** Contraste `>= 4.5:1` en modo claro y oscuro, foco nativo en `<dialog>`, *roving tabindex* en controles segmentados, teclado completo en selectores y `<article>` con `.card-action::after`.
-- [x] **Microcopy Anti-Slop:** Encabezados `<= 5` palabras, CTAs `1-2` palabras, sin términos prohibidos.
-- [x] **Modularidad:** Componentes UI `< 300 LoC`.
+- [x] **Presupuesto DOM:** Objetivo `< 800` nodos en vista principal (`SegmentedProgressCard` reducido a 1 barra semántica, tarjetas limpias sin badges apilados ni SVGs repetidos).
+- [x] **Accesibilidad WCAG 2.2 AA:** Contraste `>= 4.5:1` en claro/oscuro, `<h1>` único, jerarquía `h1 -> h2 -> h3` sin saltos, skip link, teclado en gráfico/selectores/segmentos, target size `>= 44px` en móvil y `>= 24px` en escritorio, respeto a `prefers-reduced-motion`.
+- [x] **Movimiento Limpio:** Cero `transition-all`, cero `animate-bounce`, cero rotaciones decorativas en hover, máximo 1 indicador pulsante en vivo.
+- [x] **Modularidad:** Todos los archivos en `apps/web/src/` por debajo de `300 LoC`.
 
 ---
 

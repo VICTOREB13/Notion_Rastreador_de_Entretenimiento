@@ -29,7 +29,7 @@ export interface MorphButtonProps
 
 const variants = {
   primary:
-    "bg-rose-600 hover:bg-rose-500 text-white shadow-sm border-transparent hover:shadow-rose-500/20 active:bg-rose-700",
+    "bg-rose-600 hover:bg-rose-500 text-white shadow-xs border-transparent active:bg-rose-700",
   secondary:
     "bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 dark:border-zinc-700/70",
   outline:
@@ -41,9 +41,9 @@ const variants = {
 };
 
 const sizes = {
-  sm: "text-xs py-1.5 px-3 gap-1.5",
-  md: "text-xs py-2 px-4 gap-2",
-  lg: "text-sm py-2.5 px-5 gap-2.5",
+  sm: "text-xs py-1.5 px-3 gap-1.5 min-h-[36px] sm:min-h-0",
+  md: "text-xs py-2 px-4 gap-2 min-h-[40px] sm:min-h-[36px]",
+  lg: "text-sm py-2.5 px-5 gap-2.5 min-h-[44px]",
 };
 
 export function MorphButton({
@@ -51,7 +51,7 @@ export function MorphButton({
   size = "md",
   isLoading = false,
   isSuccess = false,
-  successText = "¡Sincronizado!",
+  successText = "Listo",
   icon,
   text,
   iconOnly = false,
@@ -70,10 +70,10 @@ export function MorphButton({
       onClick={onClick}
       aria-live="polite"
       className={cn(
-        "relative inline-flex items-center justify-center font-medium rounded-full border transition-all duration-150 ease-out select-none cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 disabled:opacity-60 disabled:cursor-not-allowed",
+        "relative inline-flex items-center justify-center font-semibold rounded-xl border transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-(--ease-out) select-none cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 disabled:opacity-60 disabled:cursor-not-allowed",
         sizes[size],
         isSuccess
-          ? "bg-emerald-600 text-white shadow-md border-transparent hover:bg-emerald-500"
+          ? "bg-emerald-600 text-white shadow-xs border-transparent hover:bg-emerald-500"
           : variants[variant],
         className
       )}
@@ -86,7 +86,7 @@ export function MorphButton({
         </>
       ) : isSuccess ? (
         <>
-          <Check className="w-3.5 h-3.5 animate-bounce shrink-0" aria-hidden="true" />
+          <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           {!iconOnly && <span className="tracking-tight">{displayLabel}</span>}
         </>
       ) : (

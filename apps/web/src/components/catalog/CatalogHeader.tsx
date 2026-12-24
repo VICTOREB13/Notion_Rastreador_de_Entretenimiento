@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Search, X, ArrowUpDown, Filter, Calendar, RotateCcw } from "lucide-react";
+import { Search, X, ArrowUpDown, Filter, Calendar, RotateCcw, Gamepad2, Film } from "lucide-react";
 import { SpringSegmentedControl } from "@/components/ui/SpringSegmentedControl";
 import { CustomSelect, type SelectOption } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
@@ -80,17 +80,18 @@ export function CatalogHeader({
   const genreOptions = useMemo<SelectOption<string>[]>(() => {
     const totalCount =
       category === "GAMES" ? totalGames : category === "MOVIES" ? totalMovies : totalGames + totalMovies;
-    const allOption: SelectOption<string> = {
-      value: "ALL",
-      label: "Todos los géneros",
-      badge: totalCount > 0 ? String(totalCount) : undefined,
-    };
-    const genreSelectOptions: SelectOption<string>[] = normalizedGenres.map((g) => ({
-      value: g.name,
-      label: g.name,
-      badge: g.count !== undefined ? String(g.count) : undefined,
-    }));
-    return [allOption, ...genreSelectOptions];
+    return [
+      {
+        value: "ALL",
+        label: "Todos los géneros",
+        badge: totalCount > 0 ? String(totalCount) : undefined,
+      },
+      ...normalizedGenres.map((g) => ({
+        value: g.name,
+        label: g.name,
+        badge: g.count !== undefined ? String(g.count) : undefined,
+      })),
+    ];
   }, [category, totalGames, totalMovies, normalizedGenres]);
 
   const activeFiltersCount = useMemo(() => {
@@ -119,14 +120,22 @@ export function CatalogHeader({
         <SpringSegmentedControl
           options={[
             { id: "ALL", label: `Colección (${totalGames + totalMovies})` },
-            { id: "GAMES", label: `🎮 Videojuegos (${totalGames})` },
-            { id: "MOVIES", label: `🎬 Películas & Series (${totalMovies})` },
+            {
+              id: "GAMES",
+              label: `Juegos (${totalGames})`,
+              icon: <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />,
+            },
+            {
+              id: "MOVIES",
+              label: `Películas (${totalMovies})`,
+              icon: <Film className="w-3.5 h-3.5" aria-hidden="true" />,
+            },
           ]}
           value={category}
           onChange={(val) => onCategoryChange(val as CategoryFilter)}
           size="md"
-          ariaLabel="Filtro de categorías de entretenimiento"
-          className="self-start max-w-full overflow-x-auto shadow-xs shrink-0"
+          ariaLabel="Filtrar por tipo de título"
+          className="self-start max-w-full overflow-x-auto scrollbar-none shrink-0"
         />
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
@@ -135,8 +144,9 @@ export function CatalogHeader({
               value={sortBy}
               onChange={onSortByChange}
               options={[
-                { value: "recent", label: "Jugados recientemente" },
-                { value: "playtime", label: "Más jugados" },
+                { value: "recent", label: "Actividad reciente" },
+                { value: "completion", label: "Fecha de culminación" },
+                { value: "playtime", label: "Más horas jugadas" },
                 { value: "rating", label: "Mejor calificados" },
                 { value: "alphabetical", label: "Alfabético (A-Z)" },
               ]}
@@ -150,8 +160,8 @@ export function CatalogHeader({
             <Search
               aria-hidden="true"
               className={cn(
-                "w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200 pointer-events-none",
-                search ? "text-rose-500" : "text-zinc-400 dark:text-zinc-500 group-focus-within/search:text-rose-500"
+                "w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-150 pointer-events-none",
+                search ? "text-rose-600 dark:text-rose-400" : "text-zinc-500 dark:text-zinc-400 group-focus-within/search:text-rose-600 dark:group-focus-within/search:text-rose-400"
               )}
             />
             <input
@@ -165,25 +175,25 @@ export function CatalogHeader({
               spellCheck={false}
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar títulos, géneros o notas..."
-              aria-label="Buscar títulos, géneros o notas... (Ctrl+K o /)"
-              className="w-full pl-10 pr-16 py-2 rounded-full bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-hidden focus:border-rose-500/60 focus:ring-2 focus:ring-rose-500/20 transition-all duration-200 shadow-inner [&::-webkit-search-cancel-button]:appearance-none"
+              placeholder="Buscar títulos, géneros o reseñas..."
+              aria-label="Buscar títulos, géneros o reseñas... (Ctrl+K o /)"
+              className="w-full h-10 sm:h-9 pl-10 pr-16 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus:outline-hidden focus:border-rose-500/70 focus:ring-2 focus:ring-rose-500/20 transition-[border-color,box-shadow] duration-150 [&::-webkit-search-cancel-button]:appearance-none"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-white transition-all duration-200 cursor-pointer hover:scale-110 active:scale-95 hover:rotate-90"
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] sm:min-w-[28px] sm:min-h-[28px] rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             ) : (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
-                <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-white/10 bg-white/80 dark:bg-zinc-800/80 text-[10px] font-mono text-zinc-400 dark:text-zinc-500 shadow-2xs">
-                  <span>Ctrl+K</span>
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
+                <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-800 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 leading-none">
+                  Ctrl+K
                 </kbd>
-                <kbd className="inline-flex sm:hidden items-center px-1.5 py-0.5 rounded border border-zinc-200 dark:border-white/10 bg-white/80 dark:bg-zinc-800/80 text-[10px] font-mono text-zinc-400 dark:text-zinc-500 shadow-2xs">
+                <kbd className="inline-flex sm:hidden items-center px-1.5 py-0.5 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-800 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 leading-none">
                   /
                 </kbd>
               </div>
@@ -192,23 +202,23 @@ export function CatalogHeader({
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2 border-t border-zinc-200/60 dark:border-white/5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2.5 border-t border-zinc-200/70 dark:border-white/10">
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5">
-          <span className="text-zinc-400 dark:text-zinc-500 text-[11px] font-mono uppercase tracking-wider hidden sm:inline shrink-0">
-            Estado:
+          <span className="eyebrow-caps text-zinc-600 dark:text-zinc-400 text-xs font-medium hidden sm:inline shrink-0">
+            Estado
           </span>
           <SpringSegmentedControl
             options={[
               { id: "ALL", label: "Todos" },
-              { id: "PLAYING", label: "En Curso" },
+              { id: "PLAYING", label: "En curso" },
               { id: "TODO", label: "Pendientes" },
               { id: "COMPLETED", label: "Completados" },
             ]}
             value={status}
             onChange={(val) => onStatusChange(val as StatusFilter)}
             size="sm"
-            ariaLabel="Filtro por estado de progreso"
-            className="shrink-0 shadow-xs"
+            ariaLabel="Filtrar por estado"
+            className="shrink-0"
           />
         </div>
 
@@ -239,7 +249,7 @@ export function CatalogHeader({
                 size="sm"
                 icon={Calendar}
                 placeholder="Cualquier año"
-                ariaLabel="Filtrar por rango de fechas o año"
+                ariaLabel="Filtrar por año"
                 active={Boolean(dateRange && dateRange !== "ALL")}
               />
             </div>
@@ -249,13 +259,12 @@ export function CatalogHeader({
             <button
               type="button"
               onClick={handleResetFilters}
-              aria-label="Limpiar todos los filtros aplicados"
-              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-500/50 transition-all duration-150 cursor-pointer active:scale-95 shadow-2xs shrink-0 animate-in fade-in duration-200"
-              title="Restablecer filtros activos"
+              aria-label="Limpiar filtros aplicados"
+              className="surface-enter h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 transition-[background-color,border-color,transform] duration-150 cursor-pointer active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Limpiar filtros</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-600 dark:text-rose-300">
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Limpiar</span>
+              <span className="tabular-figures px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 leading-none">
                 {activeFiltersCount}
               </span>
             </button>

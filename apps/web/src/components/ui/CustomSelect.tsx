@@ -158,7 +158,7 @@ export function CustomSelect<T = string>({
 
   return (
     <div className={cn("relative inline-block text-left select-none font-sans w-full", className)}>
-      {label && <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">{label}</label>}
+      {label && <label className="eyebrow-caps block text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">{label}</label>}
       <button
         ref={triggerRef}
         type="button"
@@ -173,44 +173,43 @@ export function CustomSelect<T = string>({
         aria-label={ariaLabel || (typeof label === "string" ? label : placeholder)}
         style={{ anchorName } as React.CSSProperties}
         className={cn(
-          "w-full bg-white dark:bg-zinc-950 border text-zinc-900 dark:text-zinc-100 flex items-center justify-between transition-all duration-150 cursor-pointer shadow-xs active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950",
+          "w-full bg-white dark:bg-zinc-950 border text-zinc-900 dark:text-zinc-100 flex items-center justify-between transition-[border-color,background-color,color,transform] duration-150 ease-(--ease-out) cursor-pointer shadow-xs active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950",
           sizeClasses,
           error ? "border-red-500 ring-1 ring-red-500/20"
             : isOpen ? "border-rose-500 ring-2 ring-rose-500/20"
-            : isEffectivelyActive ? "border-rose-500/50 bg-rose-500/5 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold ring-1 ring-rose-500/20"
+            : isEffectivelyActive ? "border-rose-500/50 bg-rose-500/5 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 font-semibold"
             : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700",
           disabled && "opacity-50 cursor-not-allowed bg-zinc-100 dark:bg-zinc-900"
         )}
       >
         <div className="flex items-center gap-2 truncate min-w-0">
-          {LeadingIcon && <LeadingIcon className={cn(iconSizes, isEffectivelyActive ? "text-rose-500" : "text-zinc-400", "shrink-0")} />}
+          {LeadingIcon && <LeadingIcon className={cn(iconSizes, isEffectivelyActive ? "text-rose-600 dark:text-rose-400" : "text-zinc-500 dark:text-zinc-400", "shrink-0")} />}
           {selectedOption?.icon && <span className="shrink-0">{selectedOption.icon}</span>}
-          <span className={cn("truncate", !selectedOption && "text-zinc-400 dark:text-zinc-500 font-normal", isEffectivelyActive && "font-semibold text-rose-600 dark:text-rose-400")}>
+          <span className={cn("truncate", !selectedOption && "text-zinc-600 dark:text-zinc-400 font-normal", isEffectivelyActive && "font-semibold text-rose-700 dark:text-rose-300")}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
           {selectedOption?.badge && (
-            <span className={cn("px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0", isEffectivelyActive ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400")}>
+            <span className={cn("tabular-figures px-1.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0", isEffectivelyActive ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300")}>
               {selectedOption.badge}
             </span>
           )}
         </div>
-        <ChevronDown className={cn(iconSizes, "text-zinc-400 transition-transform duration-200 shrink-0 ml-1.5", isOpen && "rotate-180 text-rose-500", !isOpen && isEffectivelyActive && "text-rose-500/80")} />
+        <ChevronDown className={cn(iconSizes, "text-zinc-500 dark:text-zinc-400 transition-transform duration-150 ease-(--ease-out) shrink-0 ml-1.5", isOpen && "rotate-180 text-rose-600 dark:text-rose-400")} />
       </button>
 
       <div
         ref={popoverRef}
         id={listboxId}
         role="listbox"
-        data-lenis-prevent
         data-align={align === "right" ? "right" : "left"}
         popover="auto"
         style={{ positionAnchor: anchorName, ...fallbackPos } as React.CSSProperties}
-        className={cn("anchored-popover-select bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-xl p-1.5 max-h-60 overflow-y-auto custom-scrollbar", menuClassName)}
+        className={cn("anchored-popover-select bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl shadow-floating p-1.5 max-h-60 overflow-y-auto custom-scrollbar", menuClassName)}
       >
         {searchable && (
           <div className="p-1 pb-1.5 border-b border-zinc-200/80 dark:border-zinc-800/80 sticky top-0 bg-white dark:bg-zinc-900 z-10 mb-1">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="search"
@@ -222,9 +221,10 @@ export function CustomSelect<T = string>({
                   setActiveIndex(getNextEnabledOptionIndex(nextFiltered, -1, 1));
                 }}
                 placeholder={searchPlaceholder || "Filtrar opciones..."}
+                aria-label={searchPlaceholder || "Filtrar opciones"}
                 aria-controls={listboxId}
                 aria-activedescendant={activeOptionId}
-                className="w-full pl-7 pr-2 py-1 text-xs bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-transparent focus:border-rose-500/50 focus:outline-hidden text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:appearance-none"
+                className="w-full pl-7 pr-2 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-transparent focus:border-rose-500/60 focus:outline-hidden text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:appearance-none"
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key) ? handleNavigationKey(e) : e.stopPropagation())}
               />
@@ -232,7 +232,7 @@ export function CustomSelect<T = string>({
           </div>
         )}
         {filteredOptions.length === 0 ? (
-          <div className="px-3 py-2 text-xs text-zinc-500 text-center italic">No hay opciones disponibles</div>
+          <div className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400 text-center">No hay opciones disponibles</div>
         ) : (
           filteredOptions.map((opt, idx) => {
             const isSelected = opt.value === value;
@@ -247,9 +247,9 @@ export function CustomSelect<T = string>({
                 onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
                 onClick={() => handleSelectOption(opt)}
                 className={cn(
-                  "w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer",
+                  "w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors duration-100 cursor-pointer",
                   opt.disabled ? "opacity-40 cursor-not-allowed"
-                    : isSelected ? "bg-rose-500/10 dark:bg-rose-600/20 text-rose-600 dark:text-rose-400 font-semibold"
+                    : isSelected ? "bg-rose-500/10 dark:bg-rose-600/20 text-rose-700 dark:text-rose-300 font-semibold"
                     : idx === activeIndex ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
                     : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60"
                 )}
@@ -258,19 +258,19 @@ export function CustomSelect<T = string>({
                   {opt.icon && <span className="shrink-0">{opt.icon}</span>}
                   <div className="truncate">
                     <span className="block truncate">{opt.label}</span>
-                    {opt.description && <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{opt.description}</span>}
+                    {opt.description && <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 truncate">{opt.description}</span>}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                  {opt.badge && <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">{opt.badge}</span>}
-                  {isSelected && <Check className="w-3.5 h-3.5 text-rose-500 font-bold shrink-0" />}
+                  {opt.badge && <span className="tabular-figures px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">{opt.badge}</span>}
+                  {isSelected && <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />}
                 </div>
               </div>
             );
           })
         )}
       </div>
-      {error && typeof error === "string" && <p className="mt-1 text-[10px] text-red-400">{error}</p>}
+      {error && typeof error === "string" && <p role="alert" className="mt-1 text-[11px] text-red-600 dark:text-red-400">{error}</p>}
     </div>
   );
 }

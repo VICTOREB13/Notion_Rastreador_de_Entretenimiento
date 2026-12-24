@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { APP_VERSION } from "@/lib/version";
- 
+
 export const alt = "Victor Engineer - Rastreador de Entretenimiento";
 export const size = {
   width: 1200,
@@ -26,7 +26,6 @@ export default async function Image() {
           color: "#ffffff",
         }}
       >
-        {/* Top bar with Victor Engineer Brand */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
             <div
@@ -49,7 +48,7 @@ export default async function Image() {
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <span style={{ fontSize: "20px", fontWeight: 800, letterSpacing: "-0.5px" }}>VICTOR ENGINEER</span>
-              <span style={{ fontSize: "13px", color: "#a1a1aa", letterSpacing: "1px", textTransform: "uppercase" }}>Personal Engineering Suite</span>
+              <span style={{ fontSize: "13px", color: "#a1a1aa", letterSpacing: "1px", textTransform: "uppercase" }}>Biblioteca personal</span>
             </div>
           </div>
           <div
@@ -67,11 +66,10 @@ export default async function Image() {
             }}
           >
             <span style={{ width: "8px", height: "8px", borderRadius: "9999px", backgroundColor: "#ef4444" }} />
-            <span>{APP_VERSION} • Live Telemetry</span>
+            <span>{APP_VERSION}</span>
           </div>
         </div>
 
-        {/* Center Hero Heading */}
         <div style={{ display: "flex", flexDirection: "column", gap: "16px", maxWidth: "900px" }}>
           <h1
             style={{
@@ -89,18 +87,17 @@ export default async function Image() {
             Rastreador de Entretenimiento
           </h1>
           <p style={{ fontSize: "24px", color: "#a1a1aa", margin: 0, lineHeight: 1.4 }}>
-            Centro de comando y telemetría para videojuegos, cinefilia y series de tiempo con enriquecimiento contextual por Gemini IA.
+            Juegos, películas y reseñas personales en un solo lugar.
           </p>
         </div>
 
-        {/* Bottom Feature Badges */}
         <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           {[
-            { label: "Steam Live Tracker", color: "#38bdf8" },
-            { label: "Notion SSoT Sync", color: "#fb7185" },
-            { label: "HLTB Integration", color: "#fbbf24" },
-            { label: "Gemini AI Vibe", color: "#34d399" },
-            { label: "Local-First SQLite", color: "#a78bfa" },
+            { label: "Steam", color: "#66C0F4" },
+            { label: "Notion", color: "#fb7185" },
+            { label: "HLTB", color: "#fbbf24" },
+            { label: "TMDB", color: "#01B4E4" },
+            { label: "Gemini IA", color: "#34d399" },
           ].map((b) => (
             <div
               key={b.label}
