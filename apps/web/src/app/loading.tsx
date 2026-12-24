@@ -35,7 +35,7 @@ export default function Loading() {
           aria-label="Cargando aplicación"
           aria-busy="true"
         >
-          <div className="h-full bg-linear-to-r from-transparent via-rose-500 to-transparent rounded-full animate-[shiny-text-shimmer_1.4s_infinite_linear] w-full" />
+          <div className="h-full bg-linear-to-r from-transparent via-rose-500 to-transparent rounded-full animate-[shiny-text-shimmer_1.4s_infinite_linear] motion-reduce:animate-none w-full" />
         </div>
       </div>
     </div>

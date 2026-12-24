@@ -29,7 +29,7 @@ export function BentoCatalogSkeleton({
                 category === "MOVIES" ? "aspect-[2/3]" : "aspect-video"
               )}
             >
-              <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.8s_infinite] bg-linear-to-r from-transparent via-white/35 dark:via-white/10 to-transparent" />
+              <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.8s_infinite] motion-reduce:animate-none bg-linear-to-r from-transparent via-white/35 dark:via-white/10 to-transparent" />
             </div>
 
             <div className="p-4 space-y-2.5">

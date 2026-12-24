@@ -71,11 +71,6 @@ export default function EntertainmentShowcasePage() {
         catalogEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
       }
     },
-    onEscape: () => {
-      if (selectedItem) setSelectedItem(null);
-      if (isTelemetryOpen) setIsTelemetryOpen(false);
-      if (isAnalyticsOpen) setIsAnalyticsOpen(false);
-    },
     onToggleTheme: toggleTheme,
   });
 

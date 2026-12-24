@@ -223,7 +223,7 @@ export function CatalogHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-          <div className="w-full sm:w-48 lg:w-52 shrink-0">
+          <div className="w-full sm:w-56 lg:w-60 shrink-0">
             <CustomSelect<string>
               value={selectedGenre || "ALL"}
               onChange={(val) => onGenreChange(val === "ALL" ? null : val)}

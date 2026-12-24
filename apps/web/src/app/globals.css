@@ -288,12 +288,19 @@ dialog[open]::backdrop {
 }
 
 /* Segmented Control Pill via CSS Anchor Positioning (sin rebote ni squash) */
-@supports (left: anchor(left)) and (width: anchor-size(width)) {
-  .spring-segmented-pill[data-anchored="true"] {
-    position-anchor: var(--seg-anchor);
-    left: anchor(left);
-    width: anchor-size(width);
-    transition: left 220ms var(--ease-out), width 220ms var(--ease-out), opacity 180ms var(--ease-out);
+@layer components {
+  @supports (left: anchor(left)) and (width: anchor-size(width)) {
+    .spring-segmented-pill[data-anchored="true"] {
+      position-anchor: var(--seg-anchor);
+      left: anchor(left);
+      width: anchor-size(width);
+      transition: left 220ms var(--ease-out), width 220ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spring-segmented-pill[data-anchored="true"] {
+      transition-duration: 0ms;
+    }
   }
 }
 

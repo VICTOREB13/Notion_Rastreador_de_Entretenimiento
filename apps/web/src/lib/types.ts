@@ -24,6 +24,7 @@ export interface BaseCatalogItem {
   personalSummary?: string | null;
   userNotes?: string | null;
   coverLocalPath?: string | null;
+  coverExpiryAt?: string | null;
   lastSyncAt: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;

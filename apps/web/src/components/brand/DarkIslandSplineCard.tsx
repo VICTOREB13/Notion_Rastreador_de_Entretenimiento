@@ -158,7 +158,7 @@ export function DarkIslandSplineCard({
           role="status"
           aria-label="Cargando ritmo de juego"
         >
-          <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.8s_infinite] bg-linear-to-r from-transparent via-white/40 dark:via-white/10 to-transparent" />
+          <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.8s_infinite] motion-reduce:animate-none bg-linear-to-r from-transparent via-white/40 dark:via-white/10 to-transparent" />
         </div>
       ) : !hasData ? (
         <div className="mt-4 flex-1 min-h-36 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-white/10 flex flex-col items-center justify-center gap-1.5 text-center p-4">
@@ -177,8 +177,8 @@ export function DarkIslandSplineCard({
             {maxPoint ? `, pico de ${formatHours(maxPoint.value)} el ${maxPoint.label}` : ""}.
           </p>
 
-          <div className="relative select-none">
-            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible" aria-hidden="false" role="img" aria-label="Gráfico de horas jugadas">
+          <div className="relative select-none" onKeyDown={(e) => { if (e.key === "Escape") setActiveIdx(null); }}>
+            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible" role="group" aria-label="Gráfico de horas jugadas">
               <defs>
                 <linearGradient id={strokeGradId} x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stopColor="#71717A" />
@@ -248,13 +248,24 @@ export function DarkIslandSplineCard({
           </div>
 
           <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 tabular-figures mt-2 px-1">
-            {points
-              .filter((_, i) => i % Math.max(1, Math.floor(points.length / 7)) === 0)
-              .map((pt, i) => (
-                <span key={i} className="truncate max-w-[60px] text-center">
-                  {pt.label}
-                </span>
-              ))}
+            {(() => {
+              const step = Math.max(1, Math.ceil(points.length / 7));
+              const ticks = points.filter((_, i) => i % step === 0 || i === points.length - 1);
+              return ticks.map((pt, i) => {
+                const showOnMobile = i === 0 || i === ticks.length - 1 || i === Math.floor(ticks.length / 2);
+                return (
+                  <span
+                    key={`${pt.label}-${i}`}
+                    className={cn(
+                      "whitespace-nowrap text-center",
+                      !showOnMobile && "hidden sm:inline"
+                    )}
+                  >
+                    {pt.label}
+                  </span>
+                );
+              });
+            })()}
           </div>
         </div>
       )}

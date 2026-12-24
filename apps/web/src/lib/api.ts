@@ -34,6 +34,18 @@ function buildUrl(path: string, query?: Record<string, string | number | boolean
   return `${base}${normalizedPath}${qs ? `?${qs}` : ""}`;
 }
 
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    const err = (payload as { error?: unknown }).error;
+    if (typeof err === "string" && err.trim()) return err;
+    if (err && typeof err === "object") {
+      const msg = (err as { message?: unknown }).message;
+      if (typeof msg === "string" && msg.trim()) return msg;
+    }
+  }
+  return fallback;
+}
+
 async function fetchJson<T>(
   path: string,
   options: RequestInit & { query?: Record<string, string | number | boolean | undefined>; errorMessage?: string } = {}
@@ -49,7 +61,7 @@ async function fetchJson<T>(
     },
   });
 
-  let payload: any = null;
+  let payload: unknown = null;
   try {
     payload = await res.json();
   } catch {
@@ -57,13 +69,15 @@ async function fetchJson<T>(
   }
 
   if (!res.ok) {
-    const serverMsg =
-      typeof payload?.error === "string"
-        ? payload.error
-        : typeof payload?.error?.message === "string"
-        ? payload.error.message
-        : errorMessage;
-    throw new Error(serverMsg);
+    throw new Error(extractErrorMessage(payload, errorMessage));
+  }
+
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error(errorMessage);
+  }
+
+  if ((payload as { success?: unknown }).success === false) {
+    throw new Error(extractErrorMessage(payload, errorMessage));
   }
 
   return payload as T;
@@ -76,6 +90,57 @@ export interface CatalogQueryParams {
   limit?: number;
   offset?: number;
   all?: boolean;
+}
+
+async function fetchAllPages<T>(
+  path: string,
+  params: CatalogQueryParams,
+  errorMessage: string
+): Promise<ApiListResponse<T>> {
+  const first = await fetchJson<ApiListResponse<T>>(path, {
+    query: {
+      status: params.status,
+      search: params.search,
+      year: params.year,
+      limit: params.all ? undefined : params.limit ?? 200,
+      offset: params.all ? undefined : params.offset ?? 0,
+      all: params.all ? "true" : undefined,
+    },
+    errorMessage,
+  });
+
+  if (!params.all) return first;
+  const firstItems = Array.isArray(first.data) ? first.data : [];
+  const total = first.pagination?.total ?? firstItems.length;
+  if (firstItems.length >= total || firstItems.length === 0) return first;
+
+  const collected = [...firstItems];
+  const pageSize = Math.max(first.pagination?.limit || firstItems.length, 1);
+  while (collected.length < total) {
+    const next = await fetchJson<ApiListResponse<T>>(path, {
+      query: {
+        status: params.status,
+        search: params.search,
+        year: params.year,
+        limit: pageSize,
+        offset: collected.length,
+      },
+      errorMessage,
+    });
+    const chunk = Array.isArray(next.data) ? next.data : [];
+    if (chunk.length === 0) break;
+    collected.push(...chunk);
+  }
+
+  return {
+    ...first,
+    data: collected,
+    pagination: { total: Math.max(total, collected.length), limit: collected.length, offset: 0 },
+  };
+}
+
+export function getNotionMediaUrl(entity: "game" | "movie", id: string): string {
+  return `${resolveApiBaseUrl()}/api/media/notion/${entity}/${encodeURIComponent(id)}`;
 }
 
 export async function fetchLiveStatus(): Promise<LiveSteamStatus> {
@@ -94,30 +159,11 @@ export async function fetchAnalytics(days = 30): Promise<AnalyticsData> {
 }
 
 export async function fetchGames(params: CatalogQueryParams = {}): Promise<ApiListResponse<GameItem>> {
-  return fetchJson<ApiListResponse<GameItem>>("/api/games", {
-    query: {
-      status: params.status,
-      search: params.search,
-      limit: params.all ? undefined : params.limit ?? 200,
-      offset: params.all ? undefined : params.offset ?? 0,
-      all: params.all ? "true" : undefined,
-    },
-    errorMessage: "No se pudo cargar el catálogo de videojuegos.",
-  });
+  return fetchAllPages<GameItem>("/api/games", params, "No se pudo cargar el catálogo de videojuegos.");
 }
 
 export async function fetchMovies(params: CatalogQueryParams = {}): Promise<ApiListResponse<MovieItem>> {
-  return fetchJson<ApiListResponse<MovieItem>>("/api/movies", {
-    query: {
-      status: params.status,
-      search: params.search,
-      year: params.year,
-      limit: params.all ? undefined : params.limit ?? 200,
-      offset: params.all ? undefined : params.offset ?? 0,
-      all: params.all ? "true" : undefined,
-    },
-    errorMessage: "No se pudo cargar el catálogo de películas.",
-  });
+  return fetchAllPages<MovieItem>("/api/movies", params, "No se pudo cargar el catálogo de películas.");
 }
 
 export async function fetchGameDetail(id: string): Promise<GameItem> {
@@ -140,36 +186,22 @@ export async function enrichGame(
   id: string,
   options: { force?: boolean; model?: string } = {}
 ): Promise<EnrichItemResponse> {
-  const json = await fetchJson<EnrichItemResponse>(
-    `/api/games/${encodeURIComponent(id)}/enrich`,
-    {
-      method: "POST",
-      body: JSON.stringify(options),
-      errorMessage: "No se pudo generar el resumen IA del juego.",
-    }
-  );
-  if (!json.success) {
-    throw new Error(json.error || "No se pudo generar el resumen IA del juego.");
-  }
-  return json;
+  return fetchJson<EnrichItemResponse>(`/api/games/${encodeURIComponent(id)}/enrich`, {
+    method: "POST",
+    body: JSON.stringify(options),
+    errorMessage: "No se pudo generar el resumen IA del juego.",
+  });
 }
 
 export async function enrichMovie(
   id: string,
   options: { force?: boolean; model?: string } = {}
 ): Promise<EnrichItemResponse> {
-  const json = await fetchJson<EnrichItemResponse>(
-    `/api/movies/${encodeURIComponent(id)}/enrich`,
-    {
-      method: "POST",
-      body: JSON.stringify(options),
-      errorMessage: "No se pudo generar el resumen IA de la película.",
-    }
-  );
-  if (!json.success) {
-    throw new Error(json.error || "No se pudo generar el resumen IA de la película.");
-  }
-  return json;
+  return fetchJson<EnrichItemResponse>(`/api/movies/${encodeURIComponent(id)}/enrich`, {
+    method: "POST",
+    body: JSON.stringify(options),
+    errorMessage: "No se pudo generar el resumen IA de la película.",
+  });
 }
 
 export async function fetchSystemSettings(): Promise<SystemSettingsData> {
@@ -207,9 +239,6 @@ export async function triggerBatchEnrich(
     body: JSON.stringify(options),
     errorMessage: "No se pudo procesar el lote de análisis IA.",
   });
-  if (!json.success) {
-    throw new Error(json.error || "No se pudo procesar el lote de análisis IA.");
-  }
   return json.data;
 }
 

@@ -54,7 +54,7 @@ export function GameCard({ game, onClick, className }: GameCardProps) {
                   aria-hidden="true"
                   className="absolute inset-0 bg-zinc-200/70 dark:bg-zinc-800/70 overflow-hidden"
                 >
-                  <div className="h-full w-full -translate-x-full animate-[shimmer_1.8s_infinite] bg-linear-to-r from-transparent via-white/35 dark:via-white/10 to-transparent" />
+                  <div className="h-full w-full -translate-x-full animate-[shimmer_1.8s_infinite] motion-reduce:animate-none bg-linear-to-r from-transparent via-white/35 dark:via-white/10 to-transparent" />
                 </div>
               )}
               <img
@@ -63,7 +63,7 @@ export function GameCard({ game, onClick, className }: GameCardProps) {
                 loading="lazy"
                 decoding="async"
                 ref={(img) => {
-                  if (img?.complete && img.naturalWidth > 0) setImageLoaded(true);
+                  if (!imageLoaded && img?.complete && img.naturalWidth > 0) setImageLoaded(true);
                 }}
                 onLoad={() => setImageLoaded(true)}
                 onError={() => setImageError(true)}

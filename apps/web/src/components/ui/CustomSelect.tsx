@@ -206,68 +206,75 @@ export function CustomSelect<T = string>({
         style={{ positionAnchor: anchorName, ...fallbackPos } as React.CSSProperties}
         className={cn("anchored-popover-select bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl shadow-floating p-1.5 max-h-60 overflow-y-auto custom-scrollbar", menuClassName)}
       >
-        {searchable && (
-          <div className="p-1 pb-1.5 border-b border-zinc-200/80 dark:border-zinc-800/80 sticky top-0 bg-white dark:bg-zinc-900 z-10 mb-1">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                onChange={(e) => {
-                  const nextQuery = e.target.value;
-                  setSearchQuery(nextQuery);
-                  const nextFiltered = filterSelectOptions(normalizedOptions, nextQuery);
-                  setActiveIndex(getNextEnabledOptionIndex(nextFiltered, -1, 1));
-                }}
-                placeholder={searchPlaceholder || "Filtrar opciones..."}
-                aria-label={searchPlaceholder || "Filtrar opciones"}
-                aria-controls={listboxId}
-                aria-activedescendant={activeOptionId}
-                className="w-full pl-7 pr-2 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-transparent focus:border-rose-500/60 focus:outline-hidden text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:appearance-none"
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key) ? handleNavigationKey(e) : e.stopPropagation())}
-              />
-            </div>
-          </div>
-        )}
-        {filteredOptions.length === 0 ? (
-          <div className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400 text-center">No hay opciones disponibles</div>
-        ) : (
-          filteredOptions.map((opt, idx) => {
-            const isSelected = opt.value === value;
-            return (
-              <div
-                key={`${String(opt.value)}-${idx}`}
-                ref={(el) => { optionRefs.current[idx] = el; }}
-                id={`${listboxId}-opt-${idx}`}
-                role="option"
-                aria-selected={isSelected}
-                aria-disabled={opt.disabled}
-                onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
-                onClick={() => handleSelectOption(opt)}
-                className={cn(
-                  "w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors duration-100 cursor-pointer",
-                  opt.disabled ? "opacity-40 cursor-not-allowed"
-                    : isSelected ? "bg-rose-500/10 dark:bg-rose-600/20 text-rose-700 dark:text-rose-300 font-semibold"
-                    : idx === activeIndex ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
-                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60"
-                )}
-              >
-                <div className="flex items-center gap-2 truncate min-w-0">
-                  {opt.icon && <span className="shrink-0">{opt.icon}</span>}
-                  <div className="truncate">
-                    <span className="block truncate">{opt.label}</span>
-                    {opt.description && <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 truncate">{opt.description}</span>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                  {opt.badge && <span className="tabular-figures px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">{opt.badge}</span>}
-                  {isSelected && <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />}
+        {isOpen && (
+          <>
+            {searchable && (
+              <div className="p-1 pb-1.5 border-b border-zinc-200/80 dark:border-zinc-800/80 sticky top-0 bg-white dark:bg-zinc-900 z-10 mb-1">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    role="combobox"
+                    aria-expanded={isOpen}
+                    aria-autocomplete="list"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      const nextQuery = e.target.value;
+                      setSearchQuery(nextQuery);
+                      const nextFiltered = filterSelectOptions(normalizedOptions, nextQuery);
+                      setActiveIndex(getNextEnabledOptionIndex(nextFiltered, -1, 1));
+                    }}
+                    placeholder={searchPlaceholder || "Filtrar opciones..."}
+                    aria-label={searchPlaceholder || "Filtrar opciones"}
+                    aria-controls={listboxId}
+                    aria-activedescendant={activeOptionId}
+                    className="w-full pl-7 pr-2 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-transparent focus:border-rose-500/60 focus:outline-hidden text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:appearance-none"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key) ? handleNavigationKey(e) : e.stopPropagation())}
+                  />
                 </div>
               </div>
-            );
-          })
+            )}
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400 text-center">No hay opciones disponibles</div>
+            ) : (
+              filteredOptions.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                return (
+                  <div
+                    key={`${String(opt.value)}-${idx}`}
+                    ref={(el) => { optionRefs.current[idx] = el; }}
+                    id={`${listboxId}-opt-${idx}`}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={opt.disabled}
+                    onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
+                    onClick={() => handleSelectOption(opt)}
+                    className={cn(
+                      "w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors duration-100 cursor-pointer",
+                      opt.disabled ? "opacity-40 cursor-not-allowed"
+                        : isSelected ? "bg-rose-500/10 dark:bg-rose-600/20 text-rose-700 dark:text-rose-300 font-semibold"
+                        : idx === activeIndex ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
+                        : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60"
+                    )}
+                  >
+                    <div className="flex items-center gap-2 truncate min-w-0">
+                      {opt.icon && <span className="shrink-0">{opt.icon}</span>}
+                      <div className="truncate">
+                        <span className="block truncate">{opt.label}</span>
+                        {opt.description && <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 truncate">{opt.description}</span>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      {opt.badge && <span className="tabular-figures px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">{opt.badge}</span>}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </>
         )}
       </div>
       {error && typeof error === "string" && <p role="alert" className="mt-1 text-[11px] text-red-600 dark:text-red-400">{error}</p>}
