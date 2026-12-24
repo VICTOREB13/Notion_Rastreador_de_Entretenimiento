@@ -24,6 +24,17 @@ func firstFloat(a, b *float64) *float64 {
 	return b
 }
 
+func isRealNotionPageID(pageID string) bool {
+	return pageID != "" && !strings.HasPrefix(pageID, "steam-auto-")
+}
+
+func sameOrReplaceableNotionID(existingID, incomingID string) bool {
+	if existingID == incomingID {
+		return true
+	}
+	return !isRealNotionPageID(existingID) || !isRealNotionPageID(incomingID)
+}
+
 func findGameTx(ctx context.Context, tx *sql.Tx, in ports.GameUpsert, clean string) (*domain.Game, error) {
 	query := func(where string, args ...any) (*domain.Game, error) {
 		g, err := scanGame(tx.QueryRowContext(ctx, `SELECT `+gameColumns+` FROM "games" WHERE `+where+` LIMIT 1`, args...))
@@ -41,20 +52,38 @@ func findGameTx(ctx context.Context, tx *sql.Tx, in ports.GameUpsert, clean stri
 		}
 	}
 	if in.SteamAppID != nil {
-		if g, err := query(`"steamAppId" = ?`, *in.SteamAppID); err != nil || g != nil {
+		if isRealNotionPageID(in.NotionPageID) {
+			if g, err := query(`"steamAppId" = ? AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, *in.SteamAppID); err != nil || g != nil {
+				return g, err
+			}
+		} else if g, err := query(`"steamAppId" = ?`, *in.SteamAppID); err != nil || g != nil {
 			return g, err
 		}
 	}
 	if clean != "" {
-		if in.SteamAppID != nil {
-			return query(`"cleanTitle" = ? AND ("steamAppId" IS NULL OR "steamAppId" = ?)`, clean, *in.SteamAppID)
+		var g *domain.Game
+		var err error
+		switch {
+		case isRealNotionPageID(in.NotionPageID) && in.SteamAppID != nil:
+			g, err = query(`"cleanTitle" = ? AND ("steamAppId" IS NULL OR "steamAppId" = ?) AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, clean, *in.SteamAppID)
+		case isRealNotionPageID(in.NotionPageID):
+			g, err = query(`"cleanTitle" = ? AND ("notionPageId" = '' OR "notionPageId" LIKE 'steam-auto-%')`, clean)
+		case in.SteamAppID != nil:
+			g, err = query(`"cleanTitle" = ? AND ("steamAppId" IS NULL OR "steamAppId" = ?)`, clean, *in.SteamAppID)
+		default:
+			g, err = query(`"cleanTitle" = ?`, clean)
 		}
-		return query(`"cleanTitle" = ?`, clean)
+		if err != nil {
+			return nil, err
+		}
+		if g != nil && sameOrReplaceableNotionID(g.NotionPageID, in.NotionPageID) {
+			return g, nil
+		}
 	}
 	return nil, nil
 }
 
-// coalesceGameDuplicates consolida duplicados anti-split-brain migrando sesiones y daily_playtime.
+// coalesceGameDuplicates consolida duplicados sin fusionar ni borrar filas con distintos notionPageId activos.
 func coalesceGameDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.Game, in ports.GameUpsert, clean string) error {
 	var conds []string
 	var args []any
@@ -79,12 +108,22 @@ func coalesceGameDuplicates(ctx context.Context, tx *sql.Tx, existing *domain.Ga
 	if err != nil {
 		return err
 	}
+	effectiveID := existing.NotionPageID
+	if in.NotionPageID != "" && (isRealNotionPageID(in.NotionPageID) || !isRealNotionPageID(existing.NotionPageID)) {
+		effectiveID = in.NotionPageID
+	}
 	var dups []domain.Game
 	for rows.Next() {
 		d, err := scanGame(rows)
 		if err != nil {
 			rows.Close()
 			return err
+		}
+		if isRealNotionPageID(d.NotionPageID) && !isRealNotionPageID(effectiveID) {
+			continue
+		}
+		if !sameOrReplaceableNotionID(effectiveID, d.NotionPageID) {
+			continue
 		}
 		dups = append(dups, d)
 	}

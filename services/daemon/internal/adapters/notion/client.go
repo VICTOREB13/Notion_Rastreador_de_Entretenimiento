@@ -29,6 +29,7 @@ type Client struct {
 	sleep      func(context.Context, time.Duration) error
 	mu         sync.RWMutex
 	dbCache    map[string]string
+	dbHints    map[string]string
 }
 
 func NewClient(token string, httpClient *http.Client) *Client {
@@ -41,7 +42,19 @@ func NewClient(token string, httpClient *http.Client) *Client {
 		httpClient: httpClient,
 		sleep:      sleepCtx,
 		dbCache:    make(map[string]string),
+		dbHints:    make(map[string]string),
 	}
+}
+
+// WithDatabaseHint asocia un nombre esperado a un ID de página contenedor con múltiples child_database.
+func (c *Client) WithDatabaseHint(id, hint string) *Client {
+	clean := domain.CleanNotionID(id)
+	if clean != "" && strings.TrimSpace(hint) != "" {
+		c.mu.Lock()
+		c.dbHints[clean] = strings.TrimSpace(hint)
+		c.mu.Unlock()
+	}
+	return c
 }
 
 // WithBaseURL permite apuntar a httptest.Server en pruebas.
@@ -205,13 +218,18 @@ func (c *Client) queryDatabase(ctx context.Context, databaseID string, filter ma
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
 			text := string(bodyBytes)
 			if res.StatusCode == http.StatusBadRequest && strings.Contains(text, "is a page, not a database") && retryResolve {
-				if resolved := c.resolvePageToDatabase(ctx, cleanID); resolved != "" {
-					c.mu.Lock()
-					c.dbCache[rawClean] = resolved
-					c.dbCache[cleanID] = resolved
-					c.mu.Unlock()
-					return c.queryDatabase(ctx, resolved, filter, false)
+				c.mu.RLock()
+				hint := c.dbHints[rawClean]
+				c.mu.RUnlock()
+				resolved, rerr := c.resolvePageToDatabase(ctx, cleanID, hint)
+				if rerr != nil {
+					return nil, rerr
 				}
+				c.mu.Lock()
+				c.dbCache[rawClean] = resolved
+				c.dbCache[cleanID] = resolved
+				c.mu.Unlock()
+				return c.queryDatabase(ctx, resolved, filter, false)
 			}
 			return nil, fmt.Errorf("notion query error (%d): %s", res.StatusCode, text)
 		}

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/ports"
 )
 
@@ -85,15 +86,9 @@ func extractSummary(props map[string]any, aliases ...string) *string {
 }
 
 func hasCover(page ports.NotionPageDelta) bool {
-	if extractPageCoverURL(page) != nil {
-		return true
-	}
-	if extractFileURL(page.Properties, "Portada", "Cover", "Imagen", "Poster", "Póster") != nil {
-		return true
-	}
-	return extractURL(page.Properties, "Portada", "Cover", "Imagen", "Poster", "Póster") != nil
+	return domain.ExtractNotionCover(page.Properties, page.Cover, page.Icon).URL != ""
 }
 
 func hasGenres(props map[string]any) bool {
-	return len(extractMultiSelect(props, "Géneros", "Genero", "Género", "Genres", "Genre")) > 0
+	return len(extractMultiSelect(props, genreAliases...)) > 0
 }

@@ -49,22 +49,6 @@ func (r *GameRepo) Upsert(ctx context.Context, in ports.GameUpsert) (*domain.Gam
 	if clean == "" {
 		clean = domain.CleanGameTitle(in.Title)
 	}
-	completedAt := domain.FirstNonNil(in.CompletedAt, in.CompletionDate)
-	completionDate := domain.FirstNonNil(in.CompletionDate, in.CompletedAt)
-	userNotes := domain.FirstNonNil(in.UserNotes, in.PersonalSummary, in.Summary)
-	personalSummary := domain.FirstNonNil(in.PersonalSummary, in.UserNotes, in.Summary)
-	summary := domain.FirstNonNil(in.Summary, in.PersonalSummary, in.UserNotes)
-	genres := "[]"
-	if in.Genres != nil && *in.Genres != "" {
-		genres = *in.Genres
-	} else if in.NotionGenres != nil && *in.NotionGenres != "" {
-		genres = *in.NotionGenres
-	}
-	notionGenres := genres
-	if in.NotionGenres != nil && *in.NotionGenres != "" {
-		notionGenres = *in.NotionGenres
-	}
-
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -78,6 +62,21 @@ func (r *GameRepo) Upsert(ctx context.Context, in ports.GameUpsert) (*domain.Gam
 	nowMs := time.Now().UTC().UnixMilli()
 
 	if existing == nil {
+		completedAt := domain.FirstNonNil(in.CompletedAt, in.CompletionDate)
+		completionDate := domain.FirstNonNil(in.CompletionDate, in.CompletedAt)
+		userNotes := domain.FirstNonNil(in.UserNotes, in.PersonalSummary, in.Summary)
+		personalSummary := domain.FirstNonNil(in.PersonalSummary, in.UserNotes, in.Summary)
+		summary := domain.FirstNonNil(in.Summary, in.PersonalSummary, in.UserNotes)
+		genres := "[]"
+		if in.Genres != nil && *in.Genres != "" {
+			genres = *in.Genres
+		} else if in.NotionGenres != nil && *in.NotionGenres != "" {
+			genres = *in.NotionGenres
+		}
+		notionGenres := genres
+		if in.NotionGenres != nil && *in.NotionGenres != "" {
+			notionGenres = *in.NotionGenres
+		}
 		id := domain.NewID()
 		platform := in.Platform
 		if platform == "" {
@@ -110,63 +109,7 @@ func (r *GameRepo) Upsert(ctx context.Context, in ports.GameUpsert) (*domain.Gam
 	if err := coalesceGameDuplicates(ctx, tx, existing, in, clean); err != nil {
 		return nil, err
 	}
-	resolvedPlaytime := existing.PlaytimeForever
-	if in.HasPlaytime && in.PlaytimeForever > resolvedPlaytime {
-		resolvedPlaytime = in.PlaytimeForever
-	}
-	resolvedNotionPlaytime := existing.PlaytimeNotion
-	if in.HasPlaytimeNotion {
-		resolvedNotionPlaytime = in.PlaytimeNotion
-	}
-	resolvedStatus := existing.Status
-	if in.Status != "" {
-		if existing.Status == "Jugado" && in.Status == "Por Jugar" {
-			resolvedStatus = "Jugado"
-		} else {
-			resolvedStatus = in.Status
-		}
-	}
-	title := existing.Title
-	if in.Title != "" {
-		title = in.Title
-	}
-	pageID := existing.NotionPageID
-	if in.NotionPageID != "" {
-		pageID = in.NotionPageID
-	}
-	platform := existing.Platform
-	if in.Platform != "" {
-		platform = in.Platform
-	}
-	steamID := firstInt(in.SteamAppID, existing.SteamAppID)
-	hltbMain := firstFloat(in.HltbMain, existing.HltbMain)
-	hltbComp := firstFloat(in.HltbCompletionist, existing.HltbCompletionist)
-	coverURL := domain.FirstNonNil(in.CoverURL, existing.CoverURL)
-	coverExpiry := domain.FirstNonNil(in.CoverExpiryAt, existing.CoverExpiryAt)
-	coverLocal := domain.FirstNonNil(in.CoverLocalPath, existing.CoverLocalPath)
-	pending := existing.PendingPush
-	if in.PendingPush != nil {
-		pending = *in.PendingPush
-	}
-	rating := existing.Rating
-	if in.HasRating {
-		rating = in.Rating
-	} else if rating == nil && in.Rating != nil {
-		rating = in.Rating
-	}
-	finalGenres := existing.Genres
-	if in.Genres != nil {
-		finalGenres = *in.Genres
-	}
-	finalNotionGenres := existing.NotionGenres
-	if in.NotionGenres != nil {
-		finalNotionGenres = *in.NotionGenres
-	}
-	lastSync := existing.LastSyncAt
-	if in.LastSyncAt != nil {
-		lastSync = in.LastSyncAt
-	}
-
+	st := resolveGameUpdate(existing, in)
 	_, err = tx.ExecContext(ctx, `UPDATE "games" SET
 		"notionPageId"=?, "title"=?, "cleanTitle"=?, "steamAppId"=?,
 		"playtimeForever"=?, "playtimeNotion"=?, "hltbMain"=?, "hltbCompletionist"=?,
@@ -175,18 +118,14 @@ func (r *GameRepo) Upsert(ctx context.Context, in ports.GameUpsert) (*domain.Gam
 		"userNotes"=?, "personalSummary"=?, "summary"=?, "link"=?, "platform"=?,
 		"status"=?, "startDate"=?, "lastSyncAt"=?, "updatedAt"=?
 		WHERE "id"=?`,
-		pageID, title, clean, toNullInt(steamID),
-		resolvedPlaytime, resolvedNotionPlaytime, toNullFloat(hltbMain), toNullFloat(hltbComp),
-		toNullString(coverURL), toNullString(coverExpiry), toNullString(coverLocal), boolToInt(pending),
-		finalGenres, finalNotionGenres, toNullFloat(rating),
-		toNullString(domain.FirstNonNil(completedAt, existing.CompletedAt)),
-		toNullString(domain.FirstNonNil(completionDate, existing.CompletionDate)),
-		toNullString(domain.FirstNonNil(userNotes, existing.UserNotes)),
-		toNullString(domain.FirstNonNil(personalSummary, existing.PersonalSummary)),
-		toNullString(domain.FirstNonNil(summary, existing.Summary)),
-		toNullString(domain.FirstNonNil(in.Link, existing.Link)),
-		platform, resolvedStatus, toNullString(domain.FirstNonNil(in.StartDate, existing.StartDate)),
-		toNullMillis(lastSync), nowMs, existing.ID)
+		st.pageID, st.title, clean, toNullInt(st.steamID),
+		st.playtimeForever, st.playtimeNotion, toNullFloat(st.hltbMain), toNullFloat(st.hltbComp),
+		toNullString(st.coverURL), toNullString(st.coverExpiry), toNullString(st.coverLocal), boolToInt(st.pending),
+		st.genres, st.notionGenres, toNullFloat(st.rating),
+		toNullString(st.completedAt), toNullString(st.completionDate),
+		toNullString(st.userNotes), toNullString(st.personalSummary), toNullString(st.summary),
+		toNullString(st.link), st.platform, st.status, toNullString(st.startDate),
+		st.lastSync, nowMs, existing.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +214,13 @@ func (r *GameRepo) UpdateCoverCache(ctx context.Context, id string, coverURL, lo
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE "games" SET "coverUrl"=COALESCE(?, "coverUrl"), "coverLocalPath"=?, "coverExpiryAt"=?, "updatedAt"=? WHERE "id"=?`,
 		toNullString(coverURL), toNullString(localPath), toNullString(expiryAt), time.Now().UTC().UnixMilli(), id)
+	return err
+}
+
+func (r *GameRepo) SetPendingPush(ctx context.Context, id string, pending bool) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE "games" SET "pendingPush"=?, "updatedAt"=? WHERE "id"=?`,
+		boolToInt(pending), time.Now().UTC().UnixMilli(), id)
 	return err
 }
 

@@ -18,9 +18,13 @@ type GameSyncStats struct {
 	Processed      int `json:"processed"`
 	Updated        int `json:"updated"`
 	Created        int `json:"created"`
+	Deleted        int `json:"deleted"`
+	BlocksRead     int `json:"blocksRead"`
+	Errors         int `json:"errors"`
 	GamesProcessed int `json:"gamesProcessed"`
 	GamesUpdated   int `json:"gamesUpdated"`
 	GamesCreated   int `json:"gamesCreated"`
+	GamesDeleted   int `json:"gamesDeleted"`
 	DurationMs     int `json:"durationMs"`
 }
 
@@ -176,6 +180,5 @@ func (h *Handler) Sync(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "Error al sincronizar videojuegos desde Notion.")
 		return
 	}
-	h.broadcaster.Publish("catalog_updated", map[string]any{"entity": "games", "action": "sync", "stats": stats})
 	httpx.WriteSuccess(w, http.StatusOK, stats)
 }

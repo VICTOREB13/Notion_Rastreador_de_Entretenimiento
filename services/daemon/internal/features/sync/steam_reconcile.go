@@ -9,6 +9,18 @@ import (
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/ports"
 )
 
+func parseNotionEditedTime(raw string) *time.Time {
+	if raw == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return nil
+	}
+	utc := t.UTC()
+	return &utc
+}
+
 func (s *SteamPushService) reconcileUnchangedMatch(
 	ctx context.Context,
 	matched ports.NotionPageDelta,
@@ -17,9 +29,10 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	local *domain.Game,
 ) {
 	needsLocal := local == nil ||
+		local.PendingPush ||
 		(g.AppID > 0 && (local.SteamAppID == nil || *local.SteamAppID == 0)) ||
 		local.NotionPageID != matched.ID ||
-		math.Round(local.PlaytimeNotion*10) != math.Round(upd.roundedHours*10)
+		math.Round(local.PlaytimeNotion*10) != math.Round(upd.notionHours*10)
 	if !needsLocal {
 		return
 	}
@@ -27,10 +40,7 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	if title == "" {
 		title = g.Name
 	}
-	editedAt, err := time.Parse(time.RFC3339Nano, matched.LastEditedTime)
-	if err != nil {
-		editedAt = currentMinuteFloor()
-	}
+	editedAt := parseNotionEditedTime(matched.LastEditedTime)
 	var sid *int
 	if g.AppID > 0 {
 		v := g.AppID
@@ -38,7 +48,7 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	} else if local != nil {
 		sid = local.SteamAppID
 	}
-	pf := upd.roundedHours
+	pf := upd.notionHours
 	platform := "PC"
 	status := upd.status
 	if local != nil {
@@ -55,10 +65,11 @@ func (s *SteamPushService) reconcileUnchangedMatch(
 	if status == "" {
 		status = "Por Jugar"
 	}
+	pendingFalse := false
 	_, _ = s.games.Upsert(ctx, ports.GameUpsert{
 		NotionPageID: matched.ID, Title: title, CleanTitle: domain.CleanGameTitle(title),
 		SteamAppID: sid, PlaytimeForever: pf, HasPlaytime: true,
-		PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
-		Status: status, Platform: platform, LastSyncAt: &editedAt,
+		PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+		Status: status, Platform: platform, PendingPush: &pendingFalse, LastSyncAt: editedAt,
 	})
 }

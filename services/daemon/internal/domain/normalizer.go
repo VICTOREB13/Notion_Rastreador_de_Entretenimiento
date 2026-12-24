@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -48,6 +49,21 @@ func CleanGameTitle(title string) string {
 	cleaned = strings.ToLower(cleaned)
 	cleaned = reMultiSpace.ReplaceAllString(cleaned, " ")
 	return strings.TrimSpace(cleaned)
+}
+
+// CleanMovieTitle normaliza el título de una película incluyendo el año para evitar colisiones de remakes.
+func CleanMovieTitle(title string, year *int) string {
+	base := CleanGameTitle(title)
+	if base == "" {
+		return ""
+	}
+	if year != nil && *year > 0 {
+		suffix := strconv.Itoa(*year)
+		if base != suffix && !strings.HasSuffix(base, " "+suffix) {
+			return base + " " + suffix
+		}
+	}
+	return base
 }
 
 // ComputeSimilarityRatio calcula el coeficiente de Sørensen-Dice en [0.0, 1.0].

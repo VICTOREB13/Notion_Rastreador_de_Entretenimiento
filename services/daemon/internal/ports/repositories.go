@@ -18,34 +18,35 @@ type GameFilter struct {
 
 // GameUpsert contiene los campos mutables para crear o coalescer un videojuego.
 type GameUpsert struct {
-	NotionPageID      string
-	Title             string
-	CleanTitle        string
-	SteamAppID        *int
-	PlaytimeForever   float64
-	HasPlaytime       bool
-	PlaytimeNotion    float64
-	HasPlaytimeNotion bool
-	HltbMain          *float64
-	HltbCompletionist *float64
-	CoverURL          *string
-	CoverExpiryAt     *string
-	CoverLocalPath    *string
-	PendingPush       *bool
-	Genres            *string
-	NotionGenres      *string
-	Rating            *float64
-	HasRating         bool
-	CompletedAt       *string
-	CompletionDate    *string
-	UserNotes         *string
-	PersonalSummary   *string
-	Summary           *string
-	Link              *string
-	Platform          string
-	Status            string
-	StartDate         *string
-	LastSyncAt        *time.Time
+	NotionPageID         string
+	Title                string
+	CleanTitle           string
+	SteamAppID           *int
+	PlaytimeForever      float64
+	HasPlaytime          bool
+	PlaytimeNotion       float64
+	HasPlaytimeNotion    bool
+	HltbMain             *float64
+	HltbCompletionist    *float64
+	CoverURL             *string
+	CoverExpiryAt        *string
+	CoverLocalPath       *string
+	PendingPush          *bool
+	Genres               *string
+	NotionGenres         *string
+	Rating               *float64
+	HasRating            bool
+	CompletedAt          *string
+	CompletionDate       *string
+	UserNotes            *string
+	PersonalSummary      *string
+	Summary              *string
+	Link                 *string
+	Platform             string
+	Status               string
+	StartDate            *string
+	LastSyncAt           *time.Time
+	AuthoritativeReplace bool
 }
 
 // MovieFilter define filtros de consulta paginada para películas.
@@ -60,24 +61,25 @@ type MovieFilter struct {
 
 // MovieUpsert contiene los campos mutables para crear o coalescer una película.
 type MovieUpsert struct {
-	NotionPageID   string
-	Title          string
-	CleanTitle     string
-	TmdbID         *int
-	PosterURL      *string
-	CoverExpiryAt  *string
-	CoverLocalPath *string
-	PendingPush    *bool
-	Overview       *string
-	Genres         *string
-	WikiURL        *string
-	Status         string
-	Year           *int
-	CompletionDate *string
-	Rating         *float64
-	HasRating      bool
-	Summary        *string
-	LastSyncAt     *time.Time
+	NotionPageID         string
+	Title                string
+	CleanTitle           string
+	TmdbID               *int
+	PosterURL            *string
+	CoverExpiryAt        *string
+	CoverLocalPath       *string
+	PendingPush          *bool
+	Overview             *string
+	Genres               *string
+	WikiURL              *string
+	Status               string
+	Year                 *int
+	CompletionDate       *string
+	Rating               *float64
+	HasRating            bool
+	Summary              *string
+	LastSyncAt           *time.Time
+	AuthoritativeReplace bool
 }
 
 // AiSettingsUpdate representa cambios parciales sobre la fila default de ai_settings.
@@ -114,12 +116,12 @@ type BackupSnapshot struct {
 
 // BackupSnapshotSet contiene los registros por tabla con claves de IA enmascaradas.
 type BackupSnapshotSet struct {
-	Games         []domain.Game         `json:"games"`
-	Movies        []domain.Movie        `json:"movies"`
-	GameSessions  []domain.GameSession  `json:"gameSessions"`
+	Games         []domain.Game          `json:"games"`
+	Movies        []domain.Movie         `json:"movies"`
+	GameSessions  []domain.GameSession   `json:"gameSessions"`
 	DailyPlaytime []domain.DailyPlaytime `json:"dailyPlaytime"`
-	AiEnrichments []domain.AiEnrichment `json:"aiEnrichments"`
-	AiSettings    []domain.AiSettings   `json:"aiSettings"`
+	AiEnrichments []domain.AiEnrichment  `json:"aiEnrichments"`
+	AiSettings    []domain.AiSettings    `json:"aiSettings"`
 }
 
 type GameRepo interface {
@@ -132,6 +134,7 @@ type GameRepo interface {
 	UpdatePlaytime(ctx context.Context, id string, playtimeForever float64, playtimeNotion *float64) (*domain.Game, error)
 	UpdateStatus(ctx context.Context, id string, status string) (*domain.Game, error)
 	UpdateCoverCache(ctx context.Context, id string, coverURL, localPath, expiryAt *string) error
+	SetPendingPush(ctx context.Context, id string, pending bool) error
 	Delete(ctx context.Context, id string) error
 }
 

@@ -17,13 +17,21 @@ type NotionPageDelta struct {
 	Icon           map[string]any `json:"icon,omitempty"`
 }
 
+// NotionBlock representa un bloque textual extraído de GET /v1/blocks/{id}/children.
+type NotionBlock struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
 // NotionClient encapsula las operaciones REST sobre Notion API.
 type NotionClient interface {
 	FetchModifiedPages(ctx context.Context, databaseID string, lastEditedAfter time.Time) ([]NotionPageDelta, error)
 	FetchAllPages(ctx context.Context, databaseID string) ([]NotionPageDelta, error)
+	FetchPageBlocks(ctx context.Context, pageID string) ([]NotionBlock, error)
 	GetPage(ctx context.Context, pageID string) (*NotionPageDelta, error)
-	CreatePage(ctx context.Context, databaseID string, properties map[string]any, cover, icon map[string]any) (string, error)
-	UpdatePage(ctx context.Context, pageID string, properties map[string]any, cover, icon map[string]any) error
+	CreatePage(ctx context.Context, databaseID string, properties map[string]any, cover, icon map[string]any) (*NotionPageDelta, error)
+	UpdatePage(ctx context.Context, pageID string, properties map[string]any, cover, icon map[string]any) (*NotionPageDelta, error)
 }
 
 // SteamOwnedGame representa un juego retornado por Steam Web API.

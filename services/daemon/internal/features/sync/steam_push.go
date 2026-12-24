@@ -3,9 +3,10 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"math"
 	"strings"
-	gosync "sync"
 	"time"
 
 	"github.com/VICTOREB13/Notion_Rastreador_de_Entretenimiento/services/daemon/internal/domain"
@@ -17,12 +18,12 @@ type SteamPushStats struct {
 	UpdatedNotion      int `json:"updatedNotion"`
 	CreatedNotion      int `json:"createdNotion"`
 	SkippedLowPlaytime int `json:"skippedLowPlaytime"`
+	Errors             int `json:"errors"`
 	DurationMs         int `json:"durationMs"`
 }
 
-// SteamPushService reconcilia cambios locales y de Steam -> Notion (SSoT) de forma serializada.
+// SteamPushService reconcilia cambios locales y de Steam -> Notion (SSoT) en orden Notion-first.
 type SteamPushService struct {
-	mu          gosync.Mutex
 	steam       ports.SteamClient
 	notion      ports.NotionClient
 	rawg        ports.RawgClient
@@ -53,65 +54,11 @@ func NewSteamPushService(
 	}
 }
 
-func currentMinuteFloor() time.Time {
-	return time.Now().UTC().Truncate(time.Minute)
-}
-
-func (s *SteamPushService) SyncGameToNotion(ctx context.Context, gameID string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gamesDBID == "" || s.notion == nil {
-		return false, nil
-	}
-	local, err := s.games.FindByID(ctx, gameID)
-	if err != nil || local == nil {
-		return false, err
-	}
-	if strings.HasPrefix(local.NotionPageID, "steam-auto-") {
-		res, err := s.executeFullLocked(ctx)
-		return res.UpdatedNotion > 0 || res.CreatedNotion > 0, err
-	}
-	page, err := s.notion.GetPage(ctx, local.NotionPageID)
-	if err != nil {
-		return false, err
-	}
-	if page == nil || page.Archived {
-		res, err := s.executeFullLocked(ctx)
-		return res.UpdatedNotion > 0 || res.CreatedNotion > 0, err
-	}
-	appID := 0
-	if local.SteamAppID != nil {
-		appID = *local.SteamAppID
-	}
-	upd := buildUpdatePayload(ctx, *page, ports.SteamOwnedGame{AppID: appID, Name: local.Title}, local.PlaytimeForever, local.Status, s.hltb, s.rawg, s.wiki)
-	if !upd.needsUpdate {
-		return false, nil
-	}
-	if err := s.notion.UpdatePage(ctx, page.ID, upd.props, upd.cover, upd.icon); err != nil {
-		return false, err
-	}
-	floor := currentMinuteFloor()
-	resolvedTitle := extractTitle(page.Properties)
-	if resolvedTitle == "" {
-		resolvedTitle = local.Title
-	}
-	_, _ = s.games.Upsert(ctx, ports.GameUpsert{
-		NotionPageID: page.ID, Title: resolvedTitle, CleanTitle: domain.CleanGameTitle(resolvedTitle),
-		SteamAppID: local.SteamAppID, PlaytimeForever: math.Max(local.PlaytimeForever, upd.roundedHours), HasPlaytime: true,
-		PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
-		Status: upd.status, Platform: local.Platform, LastSyncAt: &floor,
-	})
-	s.broadcaster.Publish("catalog_updated", map[string]any{"type": "games", "updated": 1, "created": 0})
-	return true, nil
-}
-
 func (s *SteamPushService) SyncSteamToNotion(ctx context.Context) (SteamPushStats, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.executeFullLocked(ctx)
+	return s.executeFull(ctx)
 }
 
-func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStats, error) {
+func (s *SteamPushService) executeFull(ctx context.Context) (SteamPushStats, error) {
 	start := time.Now()
 	stats := SteamPushStats{}
 	if s.gamesDBID == "" || s.notion == nil {
@@ -122,9 +69,16 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 		return stats, err
 	}
 	idx := indexNotionPages(pages)
-	steamGames, _ := s.steam.GetCombinedGames(ctx, s.steamUserID)
+	var steamGames []ports.SteamOwnedGame
+	if s.steam != nil && s.steamUserID != "" {
+		steamGames, err = s.steam.GetCombinedGames(ctx, s.steamUserID)
+		if err != nil {
+			slog.Warn("steam_get_combined_games_failed", "error", err)
+		}
+	}
 	stats.ScannedSteam = len(steamGames)
 	processed := make(map[string]bool)
+	pendingFalse := false
 
 	push := func(g ports.SteamOwnedGame, hours float64, local *domain.Game) error {
 		if local != nil {
@@ -138,12 +92,22 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 		if matched := idx.match(g.AppID, clean, localPageID); matched != nil {
 			upd := buildUpdatePayload(ctx, *matched, g, hours, localStatus, s.hltb, s.rawg, s.wiki)
 			if upd.needsUpdate {
-				if err := s.notion.UpdatePage(ctx, matched.ID, upd.props, upd.cover, upd.icon); err != nil {
+				updatedPage, err := s.notion.UpdatePage(ctx, matched.ID, upd.props, upd.cover, upd.icon)
+				if err != nil {
+					if local != nil {
+						_ = s.games.SetPendingPush(ctx, local.ID, true)
+					}
 					return err
 				}
 				stats.UpdatedNotion++
-				floor := currentMinuteFloor()
+				var editedAt *time.Time
 				title := extractTitle(matched.Properties)
+				if updatedPage != nil {
+					editedAt = parseNotionEditedTime(updatedPage.LastEditedTime)
+					if t := extractTitle(updatedPage.Properties); t != "" {
+						title = t
+					}
+				}
 				if title == "" {
 					title = g.Name
 				}
@@ -154,9 +118,9 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 				}
 				_, _ = s.games.Upsert(ctx, ports.GameUpsert{
 					NotionPageID: matched.ID, Title: title, CleanTitle: domain.CleanGameTitle(title),
-					SteamAppID: sid, PlaytimeForever: upd.roundedHours, HasPlaytime: true,
-					PlaytimeNotion: upd.roundedHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
-					Status: upd.status, Platform: "PC", LastSyncAt: &floor,
+					SteamAppID: sid, PlaytimeForever: math.Max(hours, upd.notionHours), HasPlaytime: true,
+					PlaytimeNotion: upd.notionHours, HasPlaytimeNotion: true, HltbMain: upd.hltbMain,
+					Status: upd.status, Platform: "PC", PendingPush: &pendingFalse, LastSyncAt: editedAt,
 				})
 			} else {
 				s.reconcileUnchangedMatch(ctx, *matched, g, upd, local)
@@ -176,12 +140,23 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 			wikiURL, _ = s.wiki.SearchGameWikiURL(ctx, g.Name)
 		}
 		props, cover, icon, status, rounded := buildCreatePayload(g, hours, rawgMatch, hltbEst, wikiURL, localStatus)
-		newID, err := s.notion.CreatePage(ctx, s.gamesDBID, props, cover, icon)
+		created, err := s.notion.CreatePage(ctx, s.gamesDBID, props, cover, icon)
 		if err != nil {
+			if local != nil {
+				_ = s.games.SetPendingPush(ctx, local.ID, true)
+			}
 			return err
 		}
+		if created == nil || created.ID == "" {
+			if local != nil {
+				_ = s.games.SetPendingPush(ctx, local.ID, true)
+			}
+			return fmt.Errorf("notion createPage returned empty page ID")
+		}
 		stats.CreatedNotion++
-		floor := currentMinuteFloor()
+		newID := created.ID
+		lastEditedRaw := created.LastEditedTime
+		editedAt := parseNotionEditedTime(created.LastEditedTime)
 		var sid *int
 		if g.AppID > 0 {
 			v := g.AppID
@@ -207,11 +182,11 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 			NotionPageID: newID, Title: g.Name, CleanTitle: clean, SteamAppID: sid,
 			PlaytimeForever: rounded, HasPlaytime: true, PlaytimeNotion: rounded, HasPlaytimeNotion: true,
 			HltbMain: hltbEst.MainHours, HltbCompletionist: hltbEst.CompletionistHours,
-			CoverURL: coverPtr, Genres: genresPtr, Link: linkPtr, Status: status, LastSyncAt: &floor,
+			CoverURL: coverPtr, Genres: genresPtr, Link: linkPtr, Status: status,
+			PendingPush: &pendingFalse, LastSyncAt: editedAt,
 		})
 		idx.add(g.AppID, clean, ports.NotionPageDelta{
-			ID: newID, LastEditedTime: time.Now().UTC().Format(time.RFC3339Nano),
-			Properties: props, Cover: cover, Icon: icon,
+			ID: newID, LastEditedTime: lastEditedRaw, Properties: props, Cover: cover, Icon: icon,
 		})
 		return nil
 	}
@@ -231,7 +206,8 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 			continue
 		}
 		if err := push(g, eff, local); err != nil {
-			return stats, err
+			stats.Errors++
+			slog.Warn("steam_push_game_error", "appId", g.AppID, "title", g.Name, "error", err)
 		}
 	}
 
@@ -241,10 +217,11 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 		if processed[lg.ID] {
 			continue
 		}
-		isPending := strings.HasPrefix(lg.NotionPageID, "steam-auto-") ||
+		isPending := lg.PendingPush ||
+			strings.HasPrefix(lg.NotionPageID, "steam-auto-") ||
 			math.Round(lg.PlaytimeForever*10) > math.Round(lg.PlaytimeNotion*10) ||
 			lg.Status == "Jugando"
-		if !isPending || (lg.PlaytimeForever < 0.5 && lg.Status != "Jugando") {
+		if !isPending || (lg.PlaytimeForever < 0.5 && lg.Status != "Jugando" && !lg.PendingPush) {
 			continue
 		}
 		appID := 0
@@ -252,11 +229,14 @@ func (s *SteamPushService) executeFullLocked(ctx context.Context) (SteamPushStat
 			appID = *lg.SteamAppID
 		}
 		if err := push(ports.SteamOwnedGame{AppID: appID, Name: lg.Title, PlaytimeMinutes: int(math.Round(lg.PlaytimeForever * 60))}, lg.PlaytimeForever, lg); err != nil {
-			return stats, err
+			stats.Errors++
+			slog.Warn("steam_push_local_error", "gameId", lg.ID, "title", lg.Title, "error", err)
 		}
 	}
 
 	stats.DurationMs = int(time.Since(start).Milliseconds())
-	s.broadcaster.Publish("catalog_updated", map[string]any{"type": "games", "updated": stats.UpdatedNotion, "created": stats.CreatedNotion})
+	if stats.UpdatedNotion+stats.CreatedNotion > 0 {
+		s.broadcaster.Publish("catalog_updated", map[string]any{"type": "games", "updated": stats.UpdatedNotion, "created": stats.CreatedNotion})
+	}
 	return stats, nil
 }
