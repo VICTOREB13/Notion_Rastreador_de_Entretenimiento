@@ -1,10 +1,10 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-display: var(--font-display), "Outfit", system-ui, sans-serif;
-  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+@theme inline {
+  --font-display: var(--font-allo), system-ui, sans-serif;
+  --font-sans: var(--font-allo), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --color-crimson-50: #fff1f2;
   --color-crimson-100: #ffe4e6;
   --color-crimson-200: #fecdd3;
@@ -32,30 +32,24 @@
     --secondary: #f4f4f5;
     --secondary-foreground: #09090b;
     --muted: #f4f4f5;
-    --muted-foreground: #71717a;
+    --muted-foreground: #52525b;
     --accent: #f4f4f5;
     --accent-foreground: #09090b;
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
-    --border: rgba(0, 0, 0, 0.08);
-    --input: #e4e4e7;
+    --border: rgba(0, 0, 0, 0.09);
+    --input: #d4d4d8;
     --ring: #ef4444;
     --radius: 0.75rem;
-    --radius-card: 20px;
-
-    /* Scrollbar contrast >= 3:1 */
+    --radius-card: 16px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --scrollbar-thumb: #71717a;
     --scrollbar-track: #f4f4f5;
-
-    /* Sombras canónicas */
-    --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
-    --shadow-card-hover: 0 12px 30px -4px rgba(0, 0, 0, 0.12), 0 4px 12px -2px rgba(239, 68, 68, 0.15);
-    --shadow-floating: 0 20px 48px -8px rgba(0, 0, 0, 0.15), 0 0 1px 1px rgba(0, 0, 0, 0.05);
-
-    /* Tipografía */
-    --font-display: "Outfit", system-ui, sans-serif;
-    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.05), 0 6px 18px -4px rgba(9, 9, 11, 0.07);
+    --shadow-card-hover: 0 2px 6px rgba(9, 9, 11, 0.08), 0 14px 28px -8px rgba(9, 9, 11, 0.12);
+    --shadow-floating: 0 4px 12px rgba(9, 9, 11, 0.1), 0 24px 48px -12px rgba(9, 9, 11, 0.18);
   }
 
   :root.light,
@@ -72,36 +66,38 @@
     --card-foreground: #fafafa;
     --popover: #111113;
     --popover-foreground: #fafafa;
-    --primary: #ef4444;
-    --primary-foreground: #ffffff;
     --secondary: #18181b;
     --secondary-foreground: #fafafa;
     --muted: #18181b;
     --muted-foreground: #a1a1aa;
     --accent: #1e1e24;
     --accent-foreground: #fafafa;
-    --destructive: #dc2626;
     --destructive-foreground: #fafafa;
-    --border: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.09);
     --input: #27272a;
-    --ring: #ef4444;
     --scrollbar-thumb: #8a8a93;
     --scrollbar-track: #09090b;
-
-    /* Sombras canónicas */
-    --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.35);
-    --shadow-card-hover: 0 12px 30px -4px rgba(0, 0, 0, 0.7), 0 4px 12px -2px rgba(239, 68, 68, 0.15);
-    --shadow-floating: 0 20px 48px -8px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(255, 255, 255, 0.05);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
+    --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.55), 0 16px 32px -10px rgba(0, 0, 0, 0.72);
+    --shadow-floating: 0 6px 16px rgba(0, 0, 0, 0.6), 0 28px 56px -14px rgba(0, 0, 0, 0.85);
   }
 
-  * {
-    border-color: var(--border);
+  * { border-color: var(--border); }
+
+  html {
+    font-optical-sizing: auto;
+    scroll-padding-top: 2rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    font-optical-sizing: auto;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -117,146 +113,164 @@
   }
 }
 
-/* Shimmer skeleton sweep animation */
+/* Allo 1.2.5 OpenType utilities */
+.tabular-figures {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv01" 1, "cv02" 1, "ss02" 1;
+}
+.prose-notes { font-feature-settings: "clig" 0; line-height: 1.6; max-width: 65ch; }
+.eyebrow-caps { font-feature-settings: "case" 1; }
+.scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background-color: #e11d48;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-floating);
+  transform: translateY(-200%);
+  transition: transform 150ms var(--ease-out);
+}
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 @keyframes shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes shiny-text-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes surface-enter {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fade-only {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.surface-enter { animation: surface-enter 220ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .surface-enter { animation: fade-only 120ms ease both; }
 }
 
 /* View Transitions circular theme wave */
 @keyframes vt-expand {
-  from {
-    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
-  to {
-    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
+  from { clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }
 }
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-.vt-active::view-transition-old(root) {
-  z-index: 1;
-}
-
-.vt-active::view-transition-new(root) {
-  z-index: 9999;
-  animation: vt-expand 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.vt-active::view-transition-old(root) { z-index: 1; }
+.vt-active::view-transition-new(root) { z-index: 9999; animation: vt-expand 450ms var(--ease-out) both; }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
 /* Scrollbar W3C estándar con respaldo legacy WebKit */
-:root,
-.custom-scrollbar {
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  scrollbar-width: thin;
-}
-
+:root, .custom-scrollbar { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
 @supports not (scrollbar-color: auto) {
-  :root,
-  .custom-scrollbar {
-    scrollbar-width: auto;
-  }
-
-  :root::-webkit-scrollbar,
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  :root::-webkit-scrollbar-track,
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-
-  :root::-webkit-scrollbar-thumb,
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 9999px;
-  }
+  :root, .custom-scrollbar { scrollbar-width: auto; }
+  :root::-webkit-scrollbar, .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root::-webkit-scrollbar-track, .custom-scrollbar::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  :root::-webkit-scrollbar-thumb, .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 9999px; }
 }
 
-/* Top Layer Native <dialog> & Scroll Containment */
+/* Cards & Progress (GPU transform + opacity) */
+.catalog-card {
+  transition: transform 220ms var(--ease-out), border-color 180ms ease, box-shadow 220ms var(--ease-out);
+}
+.catalog-card-media {
+  transition: opacity 260ms var(--ease-out), transform 300ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .catalog-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-card-hover); }
+  .catalog-card:hover .catalog-card-media { transform: scale(1.03); }
+}
+.catalog-card:active { transform: scale(0.985); }
+.progress-bar-fill { transform-origin: left center; transition: transform 280ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .catalog-card:hover, .catalog-card:active, .catalog-card:hover .catalog-card-media { transform: none; }
+  .progress-bar-fill { transition-duration: 0ms; }
+}
+
+/* Top Layer Native <dialog> (entrada 220ms, salida 150ms) */
 dialog.modal-dialog {
   margin: auto;
   opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
 }
-
 dialog.modal-dialog[open] {
   opacity: 1;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.2s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-  @starting-style {
-    opacity: 0;
-  }
+  transition-duration: 220ms;
+  @starting-style { opacity: 0; }
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  dialog.modal-dialog {
-    transform: scale(0.96);
-  }
-  dialog.modal-dialog[open] {
-    transform: scale(1);
-    @starting-style {
-      transform: scale(0.96);
-    }
-  }
+  dialog.modal-dialog { transform: scale(0.96); }
+  dialog.modal-dialog[open] { transform: scale(1); @starting-style { transform: scale(0.96); } }
 }
-
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
+dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background-color: rgba(0, 0, 0, 0);
   backdrop-filter: blur(8px);
+  transition-property: background-color, display, overlay;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
 }
-
 dialog[open]::backdrop {
   background-color: rgba(0, 0, 0, 0.65);
-  transition-property: background-color, display, overlay;
-  transition-duration: 0.2s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-  @starting-style {
-    background-color: rgba(0, 0, 0, 0);
-  }
+  transition-duration: 220ms;
+  @starting-style { background-color: rgba(0, 0, 0, 0); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  dialog.modal-dialog[open],
-  dialog[open]::backdrop {
-    transition-duration: 0.08s;
-  }
+  dialog.modal-dialog, dialog.modal-dialog[open], dialog::backdrop, dialog[open]::backdrop { transition-duration: 80ms; }
 }
 
 /* Popover Select & CSS Anchor Positioning */
 @layer components {
   @supports not selector(:popover-open) {
-    [popover]:not(.\:popover-open) {
-      display: none;
+    [popover]:not(.\:popover-open) { display: none; }
+  }
+  [popover].anchored-popover-select {
+    opacity: 0;
+    transform-origin: top left;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+  [popover].anchored-popover-select[data-align="right"] { transform-origin: top right; }
+  [popover].anchored-popover-select:is(:popover-open, .\:popover-open) {
+    opacity: 1;
+    transition-duration: 180ms;
+    @starting-style { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [popover].anchored-popover-select { transform: scale(0.96); }
+    [popover].anchored-popover-select:is(:popover-open, .\:popover-open) {
+      transform: scale(1);
+      @starting-style { transform: scale(0.96); }
     }
   }
-
+  @media (prefers-reduced-motion: reduce) {
+    [popover].anchored-popover-select, [popover].anchored-popover-select:is(:popover-open, .\:popover-open) { transition-duration: 80ms; }
+  }
   @supports (position-area: block-end) {
     [popover].anchored-popover-select {
       inset: auto;
@@ -266,67 +280,37 @@ dialog[open]::backdrop {
       position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
       min-width: anchor-size(width);
     }
-
-    [popover].anchored-popover-select[data-align="right"] {
-      position-area: block-end span-inline-start;
-    }
+    [popover].anchored-popover-select[data-align="right"] { position-area: block-end span-inline-start; }
   }
-
   @supports not (position-area: block-end) {
-    [popover].anchored-popover-select {
-      position: fixed;
-      inset: auto;
-      margin: 0;
-    }
+    [popover].anchored-popover-select { position: fixed; inset: auto; margin: 0; }
   }
 }
 
-/* Segmented Control Pill via CSS Anchor Positioning */
-@supports (left: anchor(left)) and (width: anchor-size(width)) {
-  .spring-segmented-pill[data-anchored="true"] {
-    position-anchor: var(--seg-anchor);
-    left: anchor(left);
-    width: anchor-size(width);
-    transition:
-      left 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      width 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+/* Segmented Control Pill via CSS Anchor Positioning (sin rebote ni squash) */
+@layer components {
+  @supports (left: anchor(left)) and (width: anchor-size(width)) {
+    .spring-segmented-pill[data-anchored="true"] {
+      position-anchor: var(--seg-anchor);
+      left: anchor(left);
+      width: anchor-size(width);
+      transition: left 220ms var(--ease-out), width 220ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spring-segmented-pill[data-anchored="true"] {
+      transition-duration: 0ms;
+    }
   }
 }
 
 /* Semantic Stretched Card Action */
-article:has(.card-action) {
-  position: relative;
-}
+article:has(.card-action) { position: relative; }
+article .card-action::after { content: ""; position: absolute; inset: 0; z-index: 0; }
+article .card-action:focus-visible { outline: none; }
+article:has(.card-action:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+article:has(.card-action) :is(a, button:not(.card-action), input) { position: relative; z-index: 1; }
 
-article .card-action::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-article .card-action:focus-visible {
-  outline: none;
-}
-
-article:has(.card-action:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-article:has(.card-action) :is(a, button:not(.card-action), input) {
-  position: relative;
-  z-index: 1;
-}
-
-/* Clases de utilidad */
-.shadow-card {
-  box-shadow: var(--shadow-card);
-}
-.shadow-card-hover {
-  box-shadow: var(--shadow-card-hover);
-}
-.shadow-floating {
-  box-shadow: var(--shadow-floating);
-}
+.shadow-card { box-shadow: var(--shadow-card); }
+.shadow-card-hover { box-shadow: var(--shadow-card-hover); }
+.shadow-floating { box-shadow: var(--shadow-floating); }

@@ -15,13 +15,31 @@ import {
   triggerManualSync,
   triggerNotionSync,
   triggerBatchEnrich,
+  type CatalogQueryParams,
 } from "./api";
+import type { EnrichItemResponse } from "./types";
+
+export const CATALOG_INVALIDATION_KEYS = [
+  ["games"],
+  ["movies"],
+  ["game"],
+  ["movie"],
+  ["analytics"],
+  ["liveStatus"],
+  ["systemSettings"],
+] as const;
+
+export function invalidateCatalogQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  for (const queryKey of CATALOG_INVALIDATION_KEYS) {
+    queryClient.invalidateQueries({ queryKey: [...queryKey] });
+  }
+}
 
 export function useLiveStatusQuery() {
   return useQuery({
     queryKey: ["liveStatus"],
     queryFn: fetchLiveStatus,
-    refetchInterval: 60000, // Reducido gracias a eventos SSE en tiempo real
+    refetchInterval: 60000,
     staleTime: 30000,
   });
 }
@@ -30,33 +48,25 @@ export function useAnalyticsQuery(days = 30) {
   return useQuery({
     queryKey: ["analytics", days],
     queryFn: () => fetchAnalytics(days),
+    refetchInterval: 300000,
     staleTime: 120000,
   });
 }
 
-export function useGamesQuery(params: {
-  status?: string;
-  search?: string;
-  limit?: number;
-  offset?: number;
-} = {}) {
+export function useGamesQuery(params: CatalogQueryParams = {}) {
   return useQuery({
     queryKey: ["games", params],
     queryFn: () => fetchGames(params),
+    refetchInterval: 300000,
     staleTime: 120000,
   });
 }
 
-export function useMoviesQuery(params: {
-  status?: string;
-  search?: string;
-  year?: number;
-  limit?: number;
-  offset?: number;
-} = {}) {
+export function useMoviesQuery(params: CatalogQueryParams = {}) {
   return useQuery({
     queryKey: ["movies", params],
     queryFn: () => fetchMovies(params),
+    refetchInterval: 300000,
     staleTime: 120000,
   });
 }
@@ -77,12 +87,15 @@ export function useMovieDetailQuery(id: string | null) {
   });
 }
 
-
-function createEnrichMutation(entity: "game" | "movie", fn: (id: string, opt?: any) => Promise<any>) {
+function createEnrichMutation(
+  entity: "game" | "movie",
+  fn: (id: string, opt?: { force?: boolean; model?: string }) => Promise<EnrichItemResponse>
+) {
   return () => {
     const queryClient = useQueryClient();
     return useMutation({
-      mutationFn: ({ id, options }: { id: string; options?: { force?: boolean; model?: string } }) => fn(id, options),
+      mutationFn: ({ id, options }: { id: string; options?: { force?: boolean; model?: string } }) =>
+        fn(id, options),
       onSuccess: (_, variables) => {
         queryClient.invalidateQueries({ queryKey: [entity === "game" ? "games" : "movies"] });
         queryClient.invalidateQueries({ queryKey: [entity, variables.id] });
@@ -108,13 +121,7 @@ export function useTriggerSyncMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: triggerManualSync,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["games"] });
-      queryClient.invalidateQueries({ queryKey: ["movies"] });
-      queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      queryClient.invalidateQueries({ queryKey: ["liveStatus"] });
-      queryClient.invalidateQueries({ queryKey: ["systemSettings"] });
-    },
+    onSuccess: () => invalidateCatalogQueries(queryClient),
   });
 }
 
@@ -122,13 +129,7 @@ export function useSyncNotionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: triggerNotionSync,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["games"] });
-      queryClient.invalidateQueries({ queryKey: ["movies"] });
-      queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      queryClient.invalidateQueries({ queryKey: ["liveStatus"] });
-      queryClient.invalidateQueries({ queryKey: ["systemSettings"] });
-    },
+    onSuccess: () => invalidateCatalogQueries(queryClient),
   });
 }
 
@@ -142,12 +143,7 @@ export function useBatchEnrichMutation() {
       force?: boolean;
       model?: string;
     }) => triggerBatchEnrich(options),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["games"] });
-      queryClient.invalidateQueries({ queryKey: ["movies"] });
-      queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      queryClient.invalidateQueries({ queryKey: ["systemSettings"] });
-    },
+    onSuccess: () => invalidateCatalogQueries(queryClient),
   });
 }
 
@@ -162,13 +158,24 @@ export function useServerEvents() {
     }
 
     let eventSource: EventSource | null = null;
-    let reconnectTimer: any = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let attempts = 0;
+
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      const delayMs = Math.min(30000, 3000 * Math.pow(1.5, attempts));
+      attempts = Math.min(attempts + 1, 6);
+      reconnectTimer = setTimeout(connect, delayMs);
+    };
 
     const connect = () => {
+      if (disposed) return;
       try {
         eventSource = new EventSource("/api/events");
 
         eventSource.addEventListener("connected", () => {
+          attempts = 0;
           setIsConnected(true);
           setLastEvent("connected");
         });
@@ -179,11 +186,9 @@ export function useServerEvents() {
 
         eventSource.addEventListener("catalog_updated", () => {
           setLastEvent("catalog_updated");
-          queryClient.invalidateQueries({ queryKey: ["games"] });
-          queryClient.invalidateQueries({ queryKey: ["movies"] });
-          queryClient.invalidateQueries({ queryKey: ["analytics"] });
-          queryClient.invalidateQueries({ queryKey: ["liveStatus"] });
-          queryClient.invalidateQueries({ queryKey: ["systemSettings"] });
+          invalidateCatalogQueries(queryClient);
+          queryClient.invalidateQueries({ queryKey: ["game"] });
+          queryClient.invalidateQueries({ queryKey: ["movie"] });
         });
 
         eventSource.addEventListener("live_status_updated", () => {
@@ -197,17 +202,18 @@ export function useServerEvents() {
             eventSource.close();
             eventSource = null;
           }
-          reconnectTimer = setTimeout(connect, 5000);
+          scheduleReconnect();
         };
       } catch {
         setIsConnected(false);
-        reconnectTimer = setTimeout(connect, 5000);
+        scheduleReconnect();
       }
     };
 
     connect();
 
     return () => {
+      disposed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (eventSource) eventSource.close();
     };
@@ -215,4 +221,3 @@ export function useServerEvents() {
 
   return { isConnected, lastEvent };
 }
-

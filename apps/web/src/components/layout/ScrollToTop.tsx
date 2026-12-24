@@ -39,15 +39,13 @@ export function ScrollToTop() {
   }, [isVisible]);
 
   const scrollToTop = () => {
-    const lenis = (window as unknown as { __lenis?: { scrollTo: (target: number) => void } }).__lenis;
-    if (lenis) {
-      lenis.scrollTo(0);
-    } else {
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    }
+    const prefersReducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
   };
 
   return (
@@ -64,15 +62,15 @@ export function ScrollToTop() {
         tabIndex={isVisible ? 0 : -1}
         aria-hidden={!isVisible}
         className={clsx(
-          "fixed bottom-8 right-4 sm:right-8 z-30 p-3 rounded-full bg-rose-600 hover:bg-rose-500 text-white shadow-xl shadow-rose-500/25 hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer border border-rose-400/30",
+          "fixed bottom-8 right-4 sm:right-8 z-30 min-w-[44px] min-h-[44px] p-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-floating active:scale-[0.97] transition-[opacity,transform,background-color] duration-200 ease-(--ease-out) cursor-pointer border border-rose-400/30 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950",
           isVisible
             ? "opacity-100 translate-y-0 visible"
-            : "opacity-0 translate-y-10 pointer-events-none invisible"
+            : "opacity-0 translate-y-6 pointer-events-none invisible"
         )}
         aria-label="Volver arriba"
         title="Volver arriba"
       >
-        <ArrowUp className="w-5 h-5" />
+        <ArrowUp className="w-5 h-5" aria-hidden="true" />
       </button>
     </>
   );

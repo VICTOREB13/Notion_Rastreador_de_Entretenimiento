@@ -20,10 +20,10 @@ export interface CountUpProps {
 export function CountUp({
   to,
   from = 0,
-  duration = 1.2,
+  duration = 0.9,
   delay = 0,
-  separator = ".",
-  decimalSeparator = ",",
+  separator = ",",
+  decimalSeparator = ".",
   decimals = 0,
   prefix = "",
   suffix = "",
@@ -63,7 +63,7 @@ export function CountUp({
     const startVal = prevTargetRef.current;
     let startTime: number | null = null;
     let animationFrame: number;
-    let delayTimer: any;
+    let delayTimer: ReturnType<typeof setTimeout> | null = null;
 
     const runAnimation = () => {
       const step = (timestamp: number) => {
@@ -112,7 +112,7 @@ export function CountUp({
 
   return (
     <span
-      className={cn("tabular-nums font-mono", className)}
+      className={cn("tabular-figures font-display", className)}
       title={finalFormatted}
       aria-label={finalFormatted}
     >

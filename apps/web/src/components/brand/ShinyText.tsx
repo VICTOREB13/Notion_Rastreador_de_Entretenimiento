@@ -10,7 +10,6 @@ export function ShinyText({
 }: {
   text?: string;
   children?: React.ReactNode;
-  speed?: number;
   className?: string;
 }) {
   return (

@@ -15,22 +15,22 @@ export interface KineticManualSyncCardProps {
 }
 
 export function KineticManualSyncCard({
-  title = "Sincronización Steam ➔ Notion",
-  description = "Emparejamiento heurístico de horas, auto-culminación HLTB y preservación de cuota RAWG (0 llamadas si ya tiene portada).",
-  buttonText = "Sincronizar Steam hacia Notion",
+  title = "Steam hacia Notion",
+  description = "Envía horas y estado actual hacia tu base de Notion.",
+  buttonText = "Enviar",
   badge,
   isPending,
   successMsg,
   onTriggerSync,
 }: KineticManualSyncCardProps) {
   return (
-    <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div>
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-zinc-900 dark:text-zinc-100 block">{title}</span>
+    <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">{title}</span>
           {badge}
         </div>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
           {description}
         </p>
       </div>
@@ -40,11 +40,10 @@ export function KineticManualSyncCard({
           size="md"
           isLoading={isPending}
           isSuccess={Boolean(successMsg)}
-          successText={successMsg || "¡Sincronizado!"}
-          icon={<RefreshCw className="w-3.5 h-3.5" />}
+          successText={successMsg || "Listo"}
+          icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
           text={buttonText}
           onClick={onTriggerSync}
-          className="cursor-pointer"
         />
       </div>
     </div>

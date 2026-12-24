@@ -53,8 +53,6 @@ export function DialogModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    const lenis = (window as unknown as { __lenis?: { stop: () => void; start: () => void } }).__lenis;
-
     if (isOpen) {
       if (!dialog.open) {
         if (typeof dialog.showModal === "function") {
@@ -63,21 +61,13 @@ export function DialogModal({
           dialog.setAttribute("open", "");
         }
       }
-      lenis?.stop();
     } else if (dialog.open) {
       if (typeof dialog.close === "function") {
         dialog.close();
       } else {
         dialog.removeAttribute("open");
       }
-      lenis?.start();
     }
-
-    return () => {
-      if (isOpen) {
-        lenis?.start();
-      }
-    };
   }, [isOpen]);
 
   const handleDialogClose = () => {
@@ -125,7 +115,6 @@ export function DialogModal({
   return (
     <dialog
       ref={dialogRef}
-      data-lenis-prevent
       aria-labelledby={title ? titleId : undefined}
       aria-describedby={subtitle ? subtitleId : undefined}
       aria-label={!title ? ariaLabel : undefined}
@@ -135,7 +124,7 @@ export function DialogModal({
       onPointerUp={handlePointerUp}
       {...({ closedby: preventBackdropClose ? "none" : "any" } as Record<string, unknown>)}
       className={cn(
-        "modal-dialog open:flex open:flex-col w-[calc(100%-2rem)] max-h-[88vh] p-0 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden",
+        "modal-dialog open:flex open:flex-col w-[calc(100%-2rem)] max-h-[88vh] p-0 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-floating border border-zinc-200 dark:border-zinc-800 overflow-hidden",
         maxWidth,
         className
       )}
@@ -143,18 +132,18 @@ export function DialogModal({
       {isOpen && (
         <>
           {!hideHeader && (
-            <div className="bg-zinc-50/80 dark:bg-zinc-950/70 border-b border-zinc-200 dark:border-zinc-800 px-4 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-4 shrink-0">
+            <div className="bg-zinc-50/90 dark:bg-zinc-950/75 border-b border-zinc-200 dark:border-zinc-800 px-4 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-4 shrink-0">
               <div>
                 {title && (
-                  <h1
+                  <h2
                     id={titleId}
-                    className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100"
+                    className="text-base sm:text-lg font-bold font-display tracking-tight text-zinc-900 dark:text-zinc-100"
                   >
                     {title}
-                  </h1>
+                  </h2>
                 )}
                 {subtitle && (
-                  <p id={subtitleId} className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p id={subtitleId} className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     {subtitle}
                   </p>
                 )}
@@ -162,8 +151,8 @@ export function DialogModal({
               <button
                 type="button"
                 onClick={() => dialogRef.current?.close()}
-                className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-zinc-100 dark:hover:bg-rose-500/10 hover:rotate-90 active:scale-90 transition-all duration-200 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
-                aria-label="Cerrar modal"
+                className="p-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 active:scale-[0.97] transition-[background-color,color,transform] duration-150 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50"
+                aria-label="Cerrar ventana"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -171,7 +160,6 @@ export function DialogModal({
           )}
 
           <div
-            data-lenis-prevent
             className={cn(
               "p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar text-zinc-800 dark:text-zinc-200",
               contentClassName

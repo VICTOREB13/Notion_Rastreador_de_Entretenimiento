@@ -23,42 +23,42 @@ export function ConsolidatedMetricBand({ columns, className }: ConsolidatedMetri
   const defaultColumns: ConsolidatedMetricColumn[] = [
     {
       id: "games",
-      icon: <Gamepad2 className="w-4 h-4 text-rose-500" />,
-      label: "Catálogo de Juegos",
+      icon: <Gamepad2 className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />,
+      label: "Videojuegos",
       value: 0,
       caption: "Títulos registrados",
     },
     {
       id: "hours",
-      icon: <Clock className="w-4 h-4 text-amber-500" />,
-      label: "Horas de Juego",
+      icon: <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
+      label: "Horas en Steam",
       value: "0.0 hrs",
-      caption: "Tiempo de vida en Steam",
+      caption: "Tiempo acumulado",
     },
     {
       id: "streak",
-      icon: <Flame className="w-4 h-4 text-orange-500" />,
-      label: "Racha Activa",
+      icon: <Flame className="w-4 h-4 text-orange-600 dark:text-orange-400" aria-hidden="true" />,
+      label: "Racha activa",
       value: "0 días",
-      caption: "Días consecutivos jugando",
+      caption: "Días consecutivos",
     },
     {
       id: "movies",
-      icon: <Film className="w-4 h-4 text-sky-500" />,
-      label: "Cinefilia & Películas",
+      icon: <Film className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />,
+      label: "Películas",
       value: 0,
-      caption: "Películas completadas",
+      caption: "Títulos registrados",
     },
   ];
 
   const items = columns && columns.length > 0 ? columns : defaultColumns;
 
   const defaultIconMap: Record<string, React.ReactNode> = {
-    games: <Gamepad2 className="w-4 h-4 text-rose-500" />,
-    hours: <Clock className="w-4 h-4 text-amber-500" />,
-    streak: <Flame className="w-4 h-4 text-orange-500" />,
-    completion: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
-    movies: <Film className="w-4 h-4 text-sky-500" />,
+    games: <Gamepad2 className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />,
+    hours: <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
+    streak: <Flame className="w-4 h-4 text-orange-600 dark:text-orange-400" aria-hidden="true" />,
+    completion: <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
+    movies: <Film className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />,
   };
 
   const renderValue = (val: string | number) => {
@@ -67,7 +67,7 @@ export function ConsolidatedMetricBand({ columns, className }: ConsolidatedMetri
     let decimals = 0;
     if (str.endsWith("hrs")) {
       suffix = " hrs";
-      decimals = str.includes(".") ? 1 : 0;
+      decimals = 1;
     } else if (str.endsWith("%")) {
       suffix = "%";
       decimals = str.includes(".") ? 1 : 0;
@@ -78,13 +78,13 @@ export function ConsolidatedMetricBand({ columns, className }: ConsolidatedMetri
       suffix = " día";
       decimals = 0;
     }
-    return <CountUp to={val} suffix={suffix} decimals={decimals} duration={1.2} />;
+    return <CountUp to={val} suffix={suffix} decimals={decimals} duration={0.9} />;
   };
 
   return (
     <div
       className={cn(
-        "bg-white dark:bg-[#111113] rounded-2xl border border-zinc-200 dark:border-white/10 shadow-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200 dark:divide-white/10 text-zinc-900 dark:text-zinc-100 transition-colors duration-200",
+        "bg-white dark:bg-[#111113] rounded-2xl border border-zinc-200 dark:border-white/10 shadow-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200 dark:divide-white/10 text-zinc-900 dark:text-zinc-100",
         className
       )}
     >
@@ -93,16 +93,12 @@ export function ConsolidatedMetricBand({ columns, className }: ConsolidatedMetri
         return (
           <div
             key={col.id || index}
-            className="group p-4 sm:p-5 flex flex-col justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 hover:-translate-y-0.5 transition-all duration-200 cursor-default"
+            className="p-4 sm:p-5 flex flex-col justify-between transition-colors duration-150 hover:bg-zinc-50/80 dark:hover:bg-zinc-800/30"
           >
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-2 min-w-0">
-                {icon && (
-                  <span className="text-zinc-400 shrink-0 group-hover:scale-110 group-hover:text-rose-500 transition-all duration-200">
-                    {icon}
-                  </span>
-                )}
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-800 dark:group-hover:text-zinc-200 transition-colors duration-200 truncate">
+                {icon && <span className="shrink-0">{icon}</span>}
+                <span className="eyebrow-caps text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 truncate">
                   {col.label}
                 </span>
               </div>
@@ -110,24 +106,24 @@ export function ConsolidatedMetricBand({ columns, className }: ConsolidatedMetri
               {col.trend && (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-full shrink-0 border",
+                    "tabular-figures inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 border",
                     col.trend.isPositive
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                      : "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25"
+                      : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25"
                   )}
                 >
-                  <TrendingUp className="w-2.5 h-2.5" />
+                  <TrendingUp className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>{col.trend.value}</span>
                 </span>
               )}
             </div>
 
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold font-display tabular-nums text-zinc-900 dark:text-zinc-100 tracking-tight">
+              <div className="text-2xl sm:text-3xl font-extrabold font-display tabular-figures text-zinc-900 dark:text-zinc-100 tracking-tight">
                 {renderValue(col.value)}
               </div>
               {col.caption && (
-                <p className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 mt-1.5 truncate">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 truncate">
                   {col.caption}
                 </p>
               )}
