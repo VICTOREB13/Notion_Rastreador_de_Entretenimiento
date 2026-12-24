@@ -1,91 +1,112 @@
-# 🎬 Notion Entertainment Tracker 🎮
+# Notion Rastreador de Entretenimiento
 
-¡Bienvenido a tu centro de control de entretenimiento definitivo! Esta herramienta automatiza la sincronización y el enriquecimiento de tus bibliotecas de **Videojuegos** y **Películas** directamente en **Notion**, utilizando **GitHub Actions** para que tú no tengas que mover un dedo.
-
----
-
-## 👀 Vista Previa (Live Demo)
-
-Puedes ver cómo quedan mis bases de datos personales utilizando esta herramienta:
-- 🎮 [**Rastreador de Videojuegos**](https://wave-sheep-2ac.notion.site/Rastreador-de-Videojuegos-29094bde8dc780989bcde4c10d572e1b?source=copy_link)
-- 🎬 [**Rastreador de Películas**](https://wave-sheep-2ac.notion.site/Rastreador-de-Peliculas-2c794bde8dc780dd941fce278b0b399f?source=copy_link)
+Plataforma local-first para sincronizar, enriquecer y visualizar bibliotecas personales de **videojuegos** y **películas** con sincronización bidireccional frente a **Notion**, telemetría en vivo de **Steam**, metadatos externos (**TMDB**, **RAWG**, **Wikipedia** y **HowLongToBeat**) y enriquecimiento asistido por **IA**.
 
 ---
 
-## ✨ Características Principales
+## Arquitectura
 
-### 🎮 Módulo de Videojuegos (`games.py`)
-- **Sincronización con Steam**: Importa automáticamente tus juegos de Steam con más de 30 minutos de juego.
-- **Metadatos Inteligentes**: Extrae portadas, géneros y enlaces de Wikipedia.
-- **HLTB Integration**: Obtiene automáticamente las horas estimadas para completar el juego (Main Story & Completionist) desde *HowLongToBeat*.
-- **Fuzzy Matching**: Evita duplicados comparando títulos de forma inteligente (ej: resuelve diferencias de puntuación o símbolos).
+El repositorio es un monolito modular organizado en workspaces:
 
-### 🎬 Módulo de Películas (`movies.py`)
-- **Enriquecimiento TMDB**: Al añadir el título de una película, el script busca automáticamente el póster, la sinopsis en español y el género en *The Movie Database*.
-- **Buscador de Wikipedia**: Añade un enlace directo a la entrada de Wikipedia de la película.
-- **Protección de Datos**: No sobreescribe información que ya hayas editado manualmente (respeta tus "candados").
-
----
-
-## 🛠️ Configuración (Setup)
-
-Para que la automatización funcione, necesitas configurar algunos "Secrets" en tu repositorio de GitHub.
-
-### 1. Claves Necesarias (Variables de Entorno)
-
-| Variable | Descripción | ¿Dónde obtenerla? |
+| Paquete | Rol | Responsabilidades |
 | :--- | :--- | :--- |
-| `NOTION_TOKEN` | Token de Integración de Notion | [Notion Developers](https://www.notion.so/my-integrations) |
-| `DB_ID_GAMES` | ID de tu base de datos de Juegos | URL de tu base de datos en Notion |
-| `DB_ID_MOVIES` | ID de tu base de datos de Películas | URL de tu base de datos en Notion |
-| `STEAM_KEY` | API Key de Steam | [Steam Community](https://steamcommunity.com/dev/apikey) |
-| `STEAM_USER_ID` | Tu ID de usuario de Steam (64 bits) | Tu perfil de Steam |
-| `TMDB_KEY` | API Key de The Movie Database | [TMDB API Settings](https://www.themoviedb.org/settings/api) |
-| `RAWG_KEY` | API Key de RAWG (Opcional) | [RAWG.io API](https://rawg.io/apidocs) |
-
-### 2. Estructura de Notion
-
-Asegúrate de que tus bases de datos tengan las siguientes propiedades (nombres exactos):
-
-**Juegos:**
-- `Título` (Title)
-- `Steam ID` (Number)
-- `Horas Jugadas` (Number)
-- `HLTB Principal` (Number)
-- `HLTB Completista` (Number)
-- `Portada` (Files & Media)
-- `Géneros` (Multi-select o Select)
-- `Link` (URL)
-
-**Películas:**
-- `Título` (Title)
-- `Portada` (Files & Media)
-- `Resumen` (Text)
-- `Géneros` (Select)
-- `Link` (URL)
+| `packages/database` | Persistencia local | SQLite en modo WAL, esquema y repositorios tipados, normalización de títulos y semillas |
+| `packages/server` | Backend daemon HTTP/RPC | API REST/RPC (`/api/*`), `/healthz`, SSE (`/api/events`), workers periódicos de sincronización y exportación JSON |
+| `apps/web` | Showcase web | Panel interactivo con filtros, métricas, racha diaria, estado de juego en vivo y panel de configuración de IA |
 
 ---
 
-## 🤖 Automatización
+## Capacidades Principales
 
-El sistema utiliza **GitHub Actions** para ejecutarse de forma periódica:
-- **Juegos**: Se sincronizan cada **6 horas**.
-- **Películas**: Se actualizan una vez al día (**cada 24 horas**).
-
-*Puedes forzar una ejecución manual desde la pestaña "Actions" en GitHub seleccionando el workflow y haciendo clic en "Run workflow".*
-
----
-
-## 🙏 Créditos
-
-Este proyecto se basa en la excelente estructura de este [Template Original de Notion](https://www.notion.com/templates/video-games-tracker).
+- **Sincronización bidireccional con Notion:** polling delta incremental para videojuegos y películas con protección contra bucles y contra sobrescritura de campos editados manualmente.
+- **Seguimiento en vivo de Steam:** detección de sesión activa, período de gracia (*debounce*), registro de sesiones y cálculo de racha diaria.
+- **Enriquecimiento de metadatos:** portadas, sinopsis, géneros, enlaces de Wikipedia y duraciones estimadas desde TMDB, RAWG y HowLongToBeat.
+- **Enriquecimiento por IA configurable:** inferencia estructurada con Google Gemini (proveedor activo, ejecución individual o por lotes y prueba de conexión), con esquema preparado para proveedores adicionales (DeepSeek, Groq y Ollama local; ver ADR-004 en `artifacts/architecture/architecture.md`).
+- **Eventos en tiempo real y respaldo:** actualizaciones en vivo mediante Server-Sent Events (`/api/events`) y descarga de respaldo en JSON (`/api/backup/export`) con credenciales sensibles enmascaradas.
 
 ---
 
-## 📄 Licencia
+## Vista Previa
 
-Este proyecto está bajo la licencia **MIT**. Siéntete libre de usarlo, modificarlo y compartirlo.
+- [Rastreador de Videojuegos en Notion](https://wave-sheep-2ac.notion.site/Rastreador-de-Videojuegos-29094bde8dc780989bcde4c10d572e1b?source=copy_link)
+- [Rastreador de Películas en Notion](https://wave-sheep-2ac.notion.site/Rastreador-de-Peliculas-2c794bde8dc780dd941fce278b0b399f?source=copy_link)
 
 ---
 
-Creado por [Victor Esparragoza](https://github.com/VICTOREB13) con ❤️ para organizar el ocio de forma inteligente.
+## Documentación Viva
+
+- [Visión general del proyecto](artifacts/project_overview.md)
+- [Arquitectura del sistema](artifacts/architecture/architecture.md)
+- [Especificación de API](artifacts/architecture/api_spec.md)
+- [Sistema de diseño](artifacts/architecture/design_system.md)
+- [Historial de cambios](artifacts/CHANGELOG.md)
+- [Protocolo operativo VE-CORE](AGENTS.md)
+- [Guía de arquitectura de agentes](.agents/documentation/DOC_Arquitectura_Agentes.md)
+
+---
+
+## Configuración
+
+Copia `.env.example` a `.env` y define las variables que apliquen a tu entorno:
+
+| Variable | Uso |
+| :--- | :--- |
+| `HOST_PORT_WEB` / `HOST_PORT_API` | Puertos externos del showcase web (`20010`) y del daemon API (`20011`) |
+| `PORT` / `HOST` | Puerto y host internos del servidor |
+| `DATABASE_URL` | Ruta del archivo SQLite local |
+| `NOTION_TOKEN` | Token de integración de Notion |
+| `DB_ID_GAMES` / `DB_ID_MOVIES` | IDs de las bases de datos de videojuegos y películas en Notion |
+| `NOTION_POLL_INTERVAL_MS` | Intervalo de sincronización con Notion |
+| `STEAM_KEY` / `STEAM_USER_ID` | Credenciales de Steam Web API e ID de Steam de 64 bits |
+| `STEAM_POLL_INTERVAL_MS` / `STEAM_GRACE_PERIOD_MS` | Intervalo de sondeo y período de gracia para sesiones en vivo |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Clave y modelo por defecto de Google Gemini |
+| `TMDB_KEY` / `RAWG_KEY` | Claves opcionales para enriquecimiento de películas y videojuegos |
+| `INTERNAL_API_URL` / `NEXT_PUBLIC_API_URL` | URLs internas y públicas para el proxy de la interfaz web |
+
+---
+
+## Despliegue con Docker Compose
+
+Las imágenes se publican en GitHub Container Registry (GHCR) para despliegue directo sin compilación local:
+
+```sh
+cp .env.example .env
+docker compose pull
+docker compose up -d
+```
+
+- **Showcase web:** `http://localhost:20010`
+- **Daemon API (healthcheck):** `http://localhost:20011/healthz`
+
+---
+
+## Desarrollo Local y Verificación
+
+```sh
+bun install --frozen-lockfile
+bun run db:generate
+bun run db:push
+
+# Servicios
+bun run server:dev
+bun run web:dev
+
+# Verificación de arnés y pruebas
+bun run check        # tipos y sintaxis del arnés
+bun run lint         # linting estático
+bun run fmt:check    # verificación de formato
+bun run validate     # contratos SDD, Living Docs, Score y auditoría de tests
+bun run test:harness # suites del arnés
+bun run test:app     # suites de packages y apps
+bun run check:all    # verificación completa
+```
+
+Para documentación y versiones vigentes de frameworks o librerías externas, consulta siempre mediante el MCP `context7` (no se fijan versiones en la documentación del repositorio).
+
+---
+
+## Licencia y Créditos
+
+Basado en la estructura del [template original de Notion](https://www.notion.com/templates/video-games-tracker). Distribuido bajo licencia **MIT**.
+
+Creado por [Victor Esparragoza](https://github.com/VICTOREB13).

@@ -1,0 +1,65 @@
+name: Slice / Módulo VE-CORE
+description: Define una slice o módulo con tier de riesgo, contratos SDD y criterios del Walk en vivo.
+title: "feat(<slice>): <resumen corto>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por abrir el issue. Describe el alcance mínimo necesario (YAGNI) y los criterios verificables del Walk en vivo.
+
+  - type: input
+    id: slice
+    attributes:
+      label: Slice o módulo
+      description: Ruta o nombre del slice vertical afectado.
+      placeholder: "src/features/resource"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk_tier
+    attributes:
+      label: Nivel de riesgo
+      description: Determina la profundidad de revisión y si el Walk exige un worker independiente (asigna la etiqueta risk:tier-* correspondiente en triage).
+      options:
+        - risk:tier-0 — cambio localizado sin impacto contractual
+        - risk:tier-1 — cambio de comportamiento en un slice o contrato
+        - risk:tier-2 — cambio transversal, de seguridad o de datos
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: sdd_contracts
+    attributes:
+      label: Contratos y Fronteras (si aplica)
+      description: Documentación viva afectada (omitir `api_spec.md` o `api/<dominio>.md` si el proyecto no expone API HTTP/RPC).
+      options:
+        - label: "`artifacts/architecture/api_spec.md` (o `api/<dominio>.md` en modo particionado) actualizado si el cambio toca endpoints HTTP/RPC (opcional si no hay API)"
+          required: false
+        - label: "`bun run lint:contracts` pasa en verde"
+          required: false
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación
+      description: Lista observable de lo que debe funcionar. Una línea por criterio.
+      placeholder: |
+        - GET /api/resource devuelve 200 con payload válido
+        - Entrada inválida devuelve 400 sin filtrar detalles internos
+        - Tests co-localizados en verde en menos de 500ms
+    validations:
+      required: true
+
+  - type: textarea
+    id: live_walk
+    attributes:
+      label: Criterios del Walk en vivo
+      description: Recorrido real que el W2 Live-Walker ejecutará antes del PR (comandos, rutas o UI).
+      placeholder: |
+        - Comando: bun run test
+        - Ruta/UI: GET /api/resource
+        - Contratos: bun run lint:contracts
+        - Criterio de PASS: exit code 0 y respuesta esperada
+    validations:
+      required: true

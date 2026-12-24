@@ -1,42 +1,78 @@
-# Entorno
-.env
-.env*.local
+# ==========================================
+# Ephemeral Multi-Agent Workspace (Harness VE-CORE)
+# ==========================================
+# Sandbox para intercambio de memoria entre subagentes, contadores y friction logs
+**/_workspace/*
+!**/_workspace/.gitkeep
 
+# ==========================================
+# Dependencies
+# ==========================================
+node_modules/
+
+# ==========================================
+# Secrets & Local Environment
+# ==========================================
+.env*
+!.env.example
+
+# ==========================================
+# Local Databases (SQLite WAL)
+# ==========================================
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+
+# ==========================================
 # Python
+# ==========================================
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Node / Bun
-node_modules/
+# ==========================================
+# Bun / Next / Vite / Test Outputs
+# ==========================================
 bun.lockb
-
-# Next.js / Build Artifacts
+dist/
 .next/
 out/
-dist/
-build/
+coverage/
+playwright-report/
+test-results/
 *.tsbuildinfo
 
-# SQLite Database
-*.db
-*.db-journal
-*.db-shm
-*.db-wal
-data/
+# ==========================================
+# Go
+# ==========================================
+bin/
+vendor/
 
-# IDEs
+# ==========================================
+# Rust
+# ==========================================
+target/
+
+# ==========================================
+# Flutter / Dart
+# ==========================================
+.dart_tool/
+build/
+
+# ==========================================
+# IDEs & OS Artifacts
+# ==========================================
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
 
-_workspace/
-
-# Metodología Interna de Agentes y Harness
-.agents/
-scripts/
-AGENTS.md
+# ==========================================
+# Local Project Exclusions
+# ==========================================
 Master Prompt.md
-PROJECT_BRIEF.md
-
-# Evitar raíces no canónicas accidentales
 /src/

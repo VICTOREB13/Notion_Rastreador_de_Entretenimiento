@@ -1,4 +1,7 @@
-# Ensure shell scripts and container files always retain LF line endings to avoid '\r: not found' on Linux / Alpine
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
 *.sh text eol=lf
 Dockerfile* text eol=lf
 .dockerignore text eol=lf

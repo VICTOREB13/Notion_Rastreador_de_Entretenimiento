@@ -1,12 +1,20 @@
-name: Harness CI Quality Gate
+name: VE-CORE Quality Gate
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality-gate:
@@ -15,30 +23,25 @@ jobs:
     env:
       DATABASE_URL: "file:./data/entertainment.db"
     steps:
-      - name: 📥 Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: ⚡ Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          bun-version: latest
+          persist-credentials: false
+          fetch-depth: 1
 
-      - name: 📦 Install Monorepo Dependencies
-        run: bun install --frozen-lockfile || bun install
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.5.0"
 
-      - name: 🗄️ Generate Prisma Client SQLite
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prepare Prisma Client and SQLite schema
         run: |
           mkdir -p packages/database/prisma/data data
           bun run db:generate
           bun run db:push
 
-      - name: 🧪 Run Harness Unit Tests
-        run: |
-          if [ -f .agents/bunfig.toml ]; then
-            bun run test
-          else
-            bun test ./packages && bun test ./apps
-          fi
-
-      - name: 📋 Validate Artifacts, Heuristics & SDD Contracts
-        run: if [ -f scripts/validate_existing_artifacts.ts ]; then bun run validate; else echo "Harness validation skipped (internal methodology untracked in public repo)"; fi
+      - name: Run check:all (types, lint, fmt, contracts, artifacts, skills, tests)
+        run: bun run check:all

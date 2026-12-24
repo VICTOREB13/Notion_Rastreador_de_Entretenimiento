@@ -23,24 +23,19 @@
     "docker:build": "docker compose build",
     "docker:logs": "docker compose logs -f",
     "docker:pull": "docker compose pull",
-    "test": "bun test --config=.agents/bunfig.toml ./.agents && bun test --config=.agents/bunfig.toml ./packages && bun test --config=.agents/bunfig.toml ./apps",
-    "test:harness": "bun test --config=.agents/bunfig.toml ./.agents",
-    "test:plugin": "bun test --config=.agents/bunfig.toml ./.agents/plugins/antigravity-harness-core/tests",
+    "test:harness": "bun .agents/scripts/run_bun_tool.ts test",
+    "test:app": "bun test ./packages && bun test ./apps",
+    "test": "bun .agents/scripts/run_bun_tool.ts test && bun test ./packages && bun test ./apps",
     "test:audit": "bun .agents/skills/test-craft/scripts/audit_test_suite.ts",
-    "plugin:validate": "agy plugin validate .agents/plugins/antigravity-harness-core --strict",
     "test:artifacts": "bun .agents/scripts/validate_existing_artifacts.ts",
-    "pack:task": "bun .agents/scripts/pack_task.ts",
     "lint:contracts": "bun .agents/scripts/lint_contracts.ts",
     "score:skills": "bun .agents/scripts/score_skills.ts",
-    "breaker:status": "bun .agents/scripts/circuit_breaker.ts --status",
-    "breaker:reset": "bun .agents/scripts/circuit_breaker.ts --reset",
-    "distill": "bun .agents/scripts/distill_session.ts",
-    "worktree:add": "bun .agents/scripts/worktree.ts add",
-    "worktree:remove": "bun .agents/scripts/worktree.ts remove",
-    "worktree:list": "bun .agents/scripts/worktree.ts list",
     "check": "bun check --no-script -p .agents/tsconfig.json",
-    "validate": "bun run test:artifacts && bun run lint:contracts",
-    "check:all": "bun run check && bun run validate && bun run test && bun run score:skills"
+    "lint": "bun .agents/scripts/run_bun_tool.ts lint",
+    "fmt": "bun .agents/scripts/run_bun_tool.ts fmt",
+    "fmt:check": "bun .agents/scripts/run_bun_tool.ts fmt:check",
+    "validate": "bun run lint:contracts && bun run test:artifacts && bun run score:skills && bun run test:audit",
+    "check:all": "bun run check && bun run lint && bun run fmt:check && bun run validate && bun run test"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
@@ -48,7 +43,7 @@
     "confbox": "^0.3.1",
     "typescript": "^5.8.0"
   },
-    "dependencies": {
+  "dependencies": {
     "hono": "^4.13.23",
     "zod": "^4.6.7"
   }
