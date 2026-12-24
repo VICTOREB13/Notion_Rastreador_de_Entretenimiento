@@ -1,127 +1,195 @@
-name: Sincronizar Docs a Obsidian
+name: Sincronizar Living Docs a Obsidian
 
 on:
   push:
     branches:
       - main
     paths:
-      - 'artifacts/**' # Solo se ejecuta si los agentes de IA modificaron los artefactos
-  workflow_dispatch: # Permite sincronización manual desde la pestaña Actions en GitHub
+      - 'artifacts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-docs-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  check-vault-token:
-    name: 🔍 Verificar Secreto VAULT_PAT
+  check-vault-config:
+    name: Verificar configuración Obsidian Vault
     runs-on: ubuntu-latest
     outputs:
       configured: ${{ steps.check.outputs.configured }}
     steps:
       - id: check
-        name: Validar presencia de VAULT_PAT
+        name: Validar VAULT_PAT y OBSIDIAN_VAULT_REPO
         env:
           VAULT_PAT: ${{ secrets.VAULT_PAT }}
+          VAULT_REPO: ${{ vars.OBSIDIAN_VAULT_REPO }}
         run: |
-          if [ -n "$VAULT_PAT" ]; then
+          if [ -n "$VAULT_PAT" ] && [ -n "$VAULT_REPO" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice ::Secreto VAULT_PAT no configurado en el repositorio. Sincronización con Obsidian omitida de forma segura."
+            echo "::notice ::Falta VAULT_PAT o vars.OBSIDIAN_VAULT_REPO. Sincronización con Obsidian omitida de forma segura."
           fi
 
   sync-to-vault:
-    name: 📤 Sincronizar Artefactos a Obsidian
-    needs: check-vault-token
-    if: needs.check-vault-token.outputs.configured == 'true'
+    name: Sincronizar Living Docs a Obsidian
+    needs: check-vault-config
+    if: needs.check-vault-config.outputs.configured == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: 📥 Clonar Repositorio del Proyecto
-        uses: actions/checkout@v4
+      - name: Clonar repositorio origen
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           path: source-repo
 
-      - name: 📥 Clonar Bóveda de Obsidian
-        uses: actions/checkout@v4
+      - name: Clonar bóveda de Obsidian
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: VICTOREB13/obsidian-obsidian-vault # <-- ¡CAMBIA ESTO!
+          repository: ${{ vars.OBSIDIAN_VAULT_REPO }}
           token: ${{ secrets.VAULT_PAT }}
           path: target-vault
           ref: main
 
-      - name: 🔄 Procesar, Renombrar y Copiar Artefactos
+      - name: Copiar Living Docs y traducir enlaces a wikilinks
+        env:
+          RAW_PROJECT: ${{ vars.PROJECT_NAME || github.event.repository.name }}
         run: |
-          # 1. Define el nombre base de tu proyecto
-          PROYECTO="Notion_Rastreador_de_Entretenimiento" # <-- Cambia esto por tu proyecto (ej: Homepage, Pasantias)
-          
-          # 2. Configura las variables de rutas y prefijos
-          PREFIJO="PRJ_${PROYECTO}_"
-          RUTA_OBSIDIAN="target-vault/01_Proyectos/PRJ_$PROYECTO"
-          
-          # 3. Crea la carpeta principal del proyecto en Obsidian
-          mkdir -p "$RUTA_OBSIDIAN"
-          
-          # 4. Encuentra, aplana y RENOMBRA cada archivo .md y .html (diagramas interactivos Archify)
-          # Excluye especificaciones JSON fuente en artifacts/architecture/src/
-          find source-repo/artifacts -type f \( -name "*.md" -o -name "*.html" \) ! -path "*/src/*" | while read -r archivo_origen; do
-            # Extrae solo el nombre del archivo original (ej: changelog_v1.md, architecture_diagram.html)
-            nombre_base=$(basename "$archivo_origen")
-            
-            # Lo copia al destino inyectando el prefijo (ej: PRJ_Homepage_changelog_v1.md, PRJ_Homepage_architecture_diagram.html)
-            cp "$archivo_origen" "$RUTA_OBSIDIAN/${PREFIJO}${nombre_base}"
-          done
-          
-          # 5. Blindaje: Reescribe enlaces internos genéricos y de plantilla al formato Obsidian con prefijo
-          find "$RUTA_OBSIDIAN" -type f -name "*.md" | while read -r archivo_destino; do
-            # 5.1. Reemplazar prefijos de plantilla residuales
-            sed -i "s/\[\[PLANTILLA_/\[\[${PREFIJO}/g" "$archivo_destino"
+          python3 - <<'PY'
+          import os, pathlib, re
 
-            # 5.2. Reemplazo preferente para diagramas interactivos HTML de Archify
-            sed -i "s/\[\[architecture_diagram\.html\]\]/\[\[${PREFIJO}architecture_diagram.html|Diagrama de Arquitectura (Archify)\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[architecture_diagram\.html|/\[\[${PREFIJO}architecture_diagram.html|/g" "$archivo_destino"
-            sed -i "s/\[\[architecture_diagram\]\]/\[\[${PREFIJO}architecture_diagram.html|Diagrama de Arquitectura (Archify)\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[architecture_diagram|/\[\[${PREFIJO}architecture_diagram.html|/g" "$archivo_destino"
+          raw_name = os.environ.get("RAW_PROJECT", "Proyecto")
+          proyecto = re.sub(r"[^A-Za-z0-9_]+", "_", raw_name).strip("_") or "Proyecto"
+          prefix = f"PRJ_{proyecto}_"
 
-            # 5.3. Reemplazo para artefactos canónicos estándar sin prefijo
-            sed -i "s/\[\[architecture\]\]/\[\[${PREFIJO}architecture|architecture\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[architecture|/\[\[${PREFIJO}architecture|/g" "$archivo_destino"
-            sed -i "s/\[\[abstractions\]\]/\[\[${PREFIJO}abstractions|abstractions\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[abstractions|/\[\[${PREFIJO}abstractions|/g" "$archivo_destino"
-            sed -i "s/\[\[api_spec\]\]/\[\[${PREFIJO}api_spec|api_spec\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[api_spec|/\[\[${PREFIJO}api_spec|/g" "$archivo_destino"
-            sed -i "s/\[\[implementation_plan\]\]/\[\[${PREFIJO}implementation_plan|implementation_plan\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[implementation_plan|/\[\[${PREFIJO}implementation_plan|/g" "$archivo_destino"
-            sed -i "s/\[\[task\]\]/\[\[${PREFIJO}task|task\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[task|/\[\[${PREFIJO}task|/g" "$archivo_destino"
-            sed -i "s/\[\[project_overview\]\]/\[\[${PREFIJO}project_overview|project_overview\]\]/g" "$archivo_destino"
-            sed -i "s/\[\[project_overview|/\[\[${PREFIJO}project_overview|/g" "$archivo_destino"
+          src_root = pathlib.Path("source-repo/artifacts").resolve()
+          dest_dir = pathlib.Path(f"target-vault/01_Proyectos/PRJ_{proyecto}")
+          dest_dir.mkdir(parents=True, exist_ok=True)
 
-            # 5.4. Reescritura dinámica de enlaces para cualquier otro archivo copiado (.md y .html)
-            find source-repo/artifacts -type f \( -name "*.md" -o -name "*.html" \) ! -path "*/src/*" | while read -r item_origen; do
-              item_base=$(basename "$item_origen")
-              case "$item_base" in
-                *.md)
-                  nombre_clave="${item_base%.md}"
-                  sed -i "s/\[\[${nombre_clave}\]\]/\[\[${PREFIJO}${nombre_clave}|${nombre_clave}\]\]/g" "$archivo_destino"
-                  sed -i "s/\[\[${nombre_clave}|/\[\[${PREFIJO}${nombre_clave}|/g" "$archivo_destino"
-                  ;;
-                *.html)
-                  sed -i "s/\[\[${item_base}\]\]/\[\[${PREFIJO}${item_base}|${item_base}\]\]/g" "$archivo_destino"
-                  sed -i "s/\[\[${item_base}|/\[\[${PREFIJO}${item_base}|/g" "$archivo_destino"
-                  ;;
-              esac
-            done
+          def obsidian_stem(path: pathlib.Path) -> str | None:
+              rel = path.resolve().relative_to(src_root)
+              parts = rel.parts
+              if len(parts) == 1 and (parts[0] == "project_overview.md" or re.match(r"^CHANGELOG(?:_v.+)?\.md$", parts[0])):
+                  return path.stem
+              if len(parts) == 2 and parts[0] == "architecture" and path.suffix == ".md":
+                  return path.stem
+              if len(parts) == 3 and parts[0] == "architecture" and parts[1] == "api" and path.suffix == ".md":
+                  return f"api_dom_{path.stem}" if path.stem == "spec" else f"api_{path.stem}"
+              return None
 
-            # 5.5. Reglas regex para patrones versionados de changelog y reportes de auditoría
-            sed -i -E "s/\[\[(changelog_v[0-9]+)\]\]/\[\[${PREFIJO}\1|\1\]\]/g" "$archivo_destino"
-            sed -i -E "s/\[\[(changelog_v[0-9]+)\|/\[\[${PREFIJO}\1\|/g" "$archivo_destino"
-            sed -i -E "s/\[\[(audit_report[^]|]*)\]\]/\[\[${PREFIJO}\1|\1\]\]/g" "$archivo_destino"
-            sed -i -E "s/\[\[(audit_report[^]|]*)\|/\[\[${PREFIJO}\1\|/g" "$archivo_destino"
-          done
-          
-      - name: 🚀 Empujar a Obsidian Vault
+          living_files = [p for p in sorted(src_root.rglob("*.md")) if obsidian_stem(p) is not None]
+
+          expected_outputs = {f"{prefix}{obsidian_stem(p)}.md" for p in living_files}
+          for stale in dest_dir.glob(f"{prefix}*.md"):
+              if stale.name not in expected_outputs:
+                  stale.unlink()
+                  print(f"Pruned: {stale}")
+
+          link_re = re.compile(r"\[([^\]]+)\]\(([^)#\s]+\.md)(#[^)]+)?\)")
+          fence_re = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+          def make_link_translator(src: pathlib.Path):
+              def replace_link(m: re.Match[str]) -> str:
+                  alias, rel_target = m.group(1), m.group(2)
+                  anchor = m.group(3) or ""
+                  if "://" in rel_target:
+                      return m.group(0)
+                  resolved = (src.parent / rel_target).resolve()
+                  try:
+                      resolved.relative_to(src_root)
+                  except ValueError:
+                      return m.group(0)
+                  stem = obsidian_stem(resolved)
+                  return f"[[{prefix}{stem}{anchor}|{alias}]]" if stem else m.group(0)
+
+              return replace_link
+
+          def translate_inline(line: str, replace_link) -> str:
+              output = []
+              pos = 0
+              i = 0
+              n = len(line)
+              while i < n:
+                  if line[i] != "`":
+                      i += 1
+                      continue
+                  j = i
+                  while j < n and line[j] == "`":
+                      j += 1
+                  run = j - i
+                  output.append(link_re.sub(replace_link, line[pos:i]))
+                  k = j
+                  closed = -1
+                  while k < n:
+                      if line[k] == "`":
+                          m = k
+                          while m < n and line[m] == "`":
+                              m += 1
+                          if m - k == run:
+                              closed = m
+                              break
+                          k = m
+                      else:
+                          k += 1
+                  if closed == -1:
+                      output.append(line[i:j])
+                      pos = j
+                      i = j
+                      continue
+                  output.append(line[i:closed])
+                  pos = closed
+                  i = closed
+              output.append(link_re.sub(replace_link, line[pos:]))
+              return "".join(output)
+
+          def translate_links(text: str, src: pathlib.Path) -> str:
+              replace_link = make_link_translator(src)
+              output = []
+              fence_char = ""
+              fence_len = 0
+              for line in text.splitlines(keepends=True):
+                  match = fence_re.match(line)
+                  if fence_char:
+                      closing = re.match(
+                          r"^ {0,3}" + re.escape(fence_char) + "{" + str(fence_len) + r",}[ \t]*\r?\n?$",
+                          line,
+                      )
+                      if closing:
+                          fence_char = ""
+                          fence_len = 0
+                      output.append(line)
+                      continue
+                  if match:
+                      fence_char = match.group(1)[0]
+                      fence_len = len(match.group(1))
+                      output.append(line)
+                      continue
+                  output.append(translate_inline(line, replace_link))
+              return "".join(output)
+
+          for src in living_files:
+              text = src.read_text(encoding="utf-8")
+              translated = translate_links(text, src)
+              stem = obsidian_stem(src)
+              out_file = dest_dir / f"{prefix}{stem}.md"
+              out_file.write_text(translated, encoding="utf-8")
+              print(f"Synced: {src} -> {out_file}")
+          PY
+
+      - name: Empujar cambios a Obsidian Vault
         run: |
           cd target-vault
           git config user.name "Victor Engineer Bot"
           git config user.email "bot@victorengineer.fyi"
-          git add .
-          # Si no hay cambios, el comando fallará de forma segura y no hará nada
-          git commit -m "docs: 🤖 Actualización automática de artefactos para PRJ_$PROYECTO" || echo "No hay cambios nuevos en los documentos"
-          git push origin main
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: actualización automática de Living Docs"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No hay cambios nuevos en Living Docs"
+          fi

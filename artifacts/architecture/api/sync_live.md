@@ -1,0 +1,132 @@
+---
+title: API de Live, Sincronización y Eventos SSE
+tipo: api_spec
+estado: activo
+fecha: 2026-12-24
+tags: [proyecto, api-spec, sync, sse, steam, notion, entretenimiento]
+---
+
+# API de Live, Sincronización y Eventos SSE
+
+> Controladores: `live.controller.ts`, `sync.controller.ts` y `events.controller.ts` en `packages/server/src/controllers/`. Índice general en [Especificación de API](../api_spec.md).
+
+## Modelos
+
+- **`LiveStatus` (`game_sessions`):** `{ isPlaying: boolean, game: { id, title, steamAppId, coverUrl?, sessionStartedAt?, sessionMinutes? } | null }`.
+- **`SyncReport`:** Estadísticas agregadas por entidad (`games`, `movies`, `timestamp`) para sincronización bidireccional Notion ⇄ SQLite/Steam.
+- **`SSEEvent`:** Eventos `text/event-stream` emitidos a todos los clientes registrados en `clients` (`connected`, `catalog_updated`, `enrichment_progress`, `ping` cada 10s).
+
+## Endpoints
+
+### GET /api/live/status
+
+- **Descripción:** Expone el estado actual de actividad de juego en Steam en vivo (`steamLiveService.getStatus()`) para activar el badge `LiveGamingBadge` y reflejar sesiones en curso.
+- **Respuesta `200 OK`:**
+```json
+{
+  "success": true,
+  "data": {
+    "isPlaying": true,
+    "game": {
+      "id": "cuid_game_1",
+      "title": "Cyberpunk 2077",
+      "steamAppId": 1091500,
+      "coverUrl": "https://cdn.akamai.steamstatic.com/...",
+      "sessionStartedAt": "2026-10-25T14:15:00.000Z",
+      "sessionMinutes": 48
+    }
+  }
+}
+```
+*(Sin juego activo: `{ "isPlaying": false, "game": null }`.)*
+
+### POST /api/live/check
+
+- **Descripción:** Ejecuta una comprobación forzada e inmediata del estado de actividad en vivo contra Steam Web API (`steamLiveService.check()`).
+- **Respuesta `200 OK`:**
+```json
+{
+  "success": true,
+  "data": {
+    "isPlaying": true,
+    "game": {
+      "id": "cuid_game_1",
+      "title": "Cyberpunk 2077",
+      "steamAppId": 1091500
+    }
+  }
+}
+```
+
+### POST /api/sync/trigger
+
+- **Descripción:** Dispara manualmente el empuje desde Steam y sesiones locales SQLite hacia Notion SSoT (`steamToNotionSyncService.syncSteamToNotion()`), incluyendo horas acumuladas, promoción `"Por Jugar" -> "Jugando"` y páginas `steam-auto-*`, seguido del enriquecimiento de metadatos de películas (`notionMetadataEnricherService.enrichMovies()`).
+- **Respuesta `200 OK`:**
+```json
+{
+  "success": true,
+  "message": "Sincronización manual completada con éxito.",
+  "data": {
+    "games": {
+      "scannedSteam": 50,
+      "updatedNotion": 2,
+      "createdNotion": 0,
+      "skippedLowPlaytime": 10,
+      "durationMs": 1420
+    },
+    "movies": {
+      "moviesProcessed": 30,
+      "moviesEnriched": 1,
+      "moviesSkipped": 29,
+      "durationMs": 850
+    },
+    "timestamp": "2026-10-28T20:00:00.000Z"
+  }
+}
+```
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "..." } }`).
+
+### POST /api/sync/notion
+
+- **Descripción:** Dispara manualmente la reconciliación desde Notion (SSoT) hacia SQLite local para videojuegos y películas y emite el evento SSE `catalog_updated` (`source: "notion_sync"`). Ejecuta `forceFullSync: true` por defecto salvo que el body indique explícitamente `false`.
+- **Request Body (JSON, opcional):** `{ "forceFullSync"?: boolean }` (default `true`).
+- **Respuesta `200 OK`:**
+```json
+{
+  "success": true,
+  "message": "Sincronización Notion ➔ App completada con éxito.",
+  "data": {
+    "games": {
+      "gamesProcessed": 117,
+      "gamesCreated": 0,
+      "gamesUpdated": 117,
+      "durationMs": 950
+    },
+    "movies": {
+      "moviesProcessed": 45,
+      "moviesCreated": 0,
+      "moviesUpdated": 45,
+      "durationMs": 420
+    },
+    "timestamp": "2026-11-01T20:00:00.000Z"
+  }
+}
+```
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": { "message": "..." } }`).
+
+### GET /api/events
+
+- **Descripción:** Canal Server-Sent Events (SSE) para notificaciones reactivas en tiempo real hacia el cliente web. Mantiene la conexión abierta con un latido periódico (`ping`) cada 10 segundos y libera el recurso en `stream.onAbort`.
+- **Cabeceras de respuesta:** `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`.
+- **Eventos emitidos:**
+  - `connected`: handshake inicial `{ "status": "connected", "clientId": "...", "timestamp": "..." }`.
+  - `catalog_updated`: emitido tras sincronizar o enriquecer juegos/películas.
+  - `enrichment_progress`: progreso unitario emitido durante `POST /api/enrich/batch`.
+  - `ping`: keep-alive `{ "timestamp": "..." }` cada `10000 ms`.
+
+---
+
+## Documentos Relacionados
+
+- [Índice de Especificación de API](../api_spec.md)
+- [Arquitectura del Sistema](../architecture.md)

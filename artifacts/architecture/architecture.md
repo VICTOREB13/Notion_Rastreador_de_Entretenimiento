@@ -1,69 +1,207 @@
 ---
+title: Arquitectura del Sistema
 tipo: arquitectura
-proyecto: Notion_Rastreador_de_Entretenimiento
-estado: activo
 stack_pack: stack-enterprise
-stack_principal: [Bun, Hono, Next.js, Prisma, SQLite]
-diagrama_html: PRJ_Notion_Rastreador_de_Entretenimiento_architecture_diagram.html
-tags: [proyecto, arquitectura, entretenimiento, modular-monolith, vsa, bun, hono, sqlite]
+estado: activo
+fecha: 2026-12-24
+tags: [proyecto, arquitectura, entretenimiento, monolito-modular, vsa, bun, hono, sqlite, nextjs]
 ---
 
-# 🏗️ Arquitectura del Sistema: Notion Rastreador de Entretenimiento
+# Arquitectura del Sistema: Notion Rastreador de Entretenimiento
 
-> **Artefacto Vivo (Perpetuo / Zero-Touch):** Este documento representa la arquitectura técnica vigente del sistema bajo la **Arquitectura VE-CORE (Victor Engineer Core)** (capacidades `orchestration-planning` y `vsa-contracts`). No lleva versión volátil en el frontmatter. Queda prohibido usar bloques de diagrama Mermaid.
+> **Living Doc (SSoT Técnica):** Fotografía vigente de la arquitectura, topología modular, contratos de integración y decisiones de arquitectura (ADRs).
 
-## 🏗️ Tech Stack Oficial
+## Topología
+
+### Stack Oficial
 
 - **Stack Pack Activo:** `stack-enterprise`
-- **Lenguaje & Runtimes:** TypeScript 5.8+ sobre **Bun 1.4+** (ejecución de alta velocidad y runner nativo `bun test`).
-- **Framework Web & RPC:** **Hono v4+** con exportación de `AppType` para RPC tipado de extremo a extremo hacia el frontend.
-- **Persistencia Local-First:** **SQLite 3** embebido (`file:./data/entertainment.db`) con **Prisma ORM** (cero dependencias de PostgreSQL, transacciones ACID locales en modo WAL y latencia `< 1ms`).
-- **Frontend Showcase Web:** **Next.js 16 (App Router + Turbopack)**, React 19, Tailwind CSS v4, Motion y Lucide React. Integra un **Dynamic Catch-All Reverse Proxy** en runtime (`apps/web/src/app/api/[...path]/route.ts`) para Server-Sent Events (SSE) y respuesta 502 resiliente con `fallback` rewrites en `next.config.mjs`.
-- **Persistencia Externa & Headless CMS:** Notion Database API (`v2022-06-28`) con sondeo incremental por `last_edited_time` y reconciliación bidireccional.
-- **Motor de IA & Metadatos:** Google Gemini (`@google/genai`, `gemini-2.5-flash`) junto a Steam Web API, TMDB v3 API, Wikipedia API y HowLongToBeat.
-- **Despliegue & Contenedores:** Docker Compose + Dokploy con imágenes precompiladas en GHCR (`ghcr.io/victoreb13/...`), volumen persistente `./data` y pipeline de CI/CD en tags `v*`.
+- **Lenguaje y Runtime:** TypeScript sobre **Bun** (ejecución de servidor, gestión de workspace y suite de pruebas nativa).
+- **API y RPC:** **Hono** con validación **Zod** y exportación de `AppType` para RPC tipado de extremo a extremo.
+- **Persistencia Local-First:** **SQLite** embebido (`file:./data/entertainment.db`) administrado por **Prisma ORM** en modo WAL (`PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 15000`).
+- **Frontend Showcase Web:** **Next.js** (App Router), **React**, **Tailwind CSS**, **TanStack Query**, **Motion** y **Lucide React**. Incluye un reverse proxy dinámico catch-all (`apps/web/src/app/api/[...path]/route.ts`) para streaming Server-Sent Events (SSE) y respuestas resilientes 502/503 con rewrites en modo `fallback`.
+- **Integraciones Externas:** **Notion REST API** (Headless CMS y SSoT), **Steam Web API** y Store API, **RAWG API**, **TMDB API**, **Wikipedia OpenSearch API**, **HowLongToBeat** y **Google Gemini** (`@google/genai`).
+- **Despliegue y Contenedores:** **Docker Compose** y **Dokploy** con imágenes precompiladas en **GHCR**, volumen persistente `./data:/app/data` y publicación automática en tags `v*`.
 
----
+### Diagrama de Contenedores e Integraciones
 
-## 🏛️ Jerarquía de Código (Macro → Meso → Micro)
+```mermaid
+flowchart LR
+    subgraph EXT["Proveedores Externos"]
+        STEAM["Steam Web API & Store"]
+        NOTION["Notion Headless CMS (SSoT)"]
+        TMDB["TMDB & Wikipedia"]
+        HLTB["HowLongToBeat"]
+        AI["IA (Gemini activo; Groq/DeepSeek/Ollama propuestos)"]
+    end
 
+    subgraph MONO["Monolito Modular (Bun Workspace)"]
+        subgraph WEB["apps/web (Next.js Showcase)"]
+            UI["Bento UI & Filtros 2 Niveles"]
+            PROXY["Reverse Proxy Catch-All & SSE"]
+        end
+
+        subgraph SRV["packages/server (Daemon API)"]
+            HONO["Controladores Hono RPC (/api/*)"]
+            SCHED["DaemonScheduler & Sync Services"]
+            SSE["Stream SSE (/api/events)"]
+        end
+
+        subgraph DB["packages/database (Local-First)"]
+            PRISMA["Repositorios Prisma ORM"]
+            SQLITE[("SQLite WAL (entertainment.db)")]
+        end
+    end
+
+    STEAM --> SCHED
+    NOTION <-->|"Sync Bidireccional (Delta + Push)"| SCHED
+    TMDB --> SCHED
+    HLTB --> SCHED
+    AI <--> SCHED
+
+    SCHED --> PRISMA
+    HONO --> PRISMA
+    PRISMA --> SQLITE
+
+    SCHED --> SSE
+    UI <--> PROXY
+    PROXY <-->|"Hono RPC / HTTP"| HONO
+    SSE -->|"EventStream"| PROXY
 ```
-+---------------- [ TREE: CODEBASE TOPOLOGY ] -----------------+
-|                                                              |
-|  MODULAR MONOLITH (Nivel Macro: Despliegue Unificado)        |
-|  ├── packages/database/   [Persistencia SQLite + Prisma]     |
-|  ├── packages/server/     [Daemon API Core + Workers]        |
-|  │   └── src/controllers/ (Nivel Meso: Slices por Dominio)   |
-|  │       ├── games / movies / analytics / enrich             |
-|  │       └── sync / settings / live / events / backup        |
-|  └── apps/web/            [Next.js 16 Showcase UI]           |
-|      └── src/components/  (Nivel Micro: Componentes <300 LoC)|
-|          ├── brand / catalog / detail / analytics / layout   |
-|          └── ui (primitivos reutilizables)                   |
-|                                                              |
-|  Presupuesto LoC: General <500 LoC | Slices/Vistas <300 LoC  |
-|                                                              |
-+--------------------------------------------------------------+
+
+### Jerarquía Modular
+
+```text
+MODULAR MONOLITH (Nivel Macro: Monorepo y Despliegue Unificado)
+├── packages/database/       [Esquema Prisma, cliente SQLite WAL y repositorios]
+├── packages/server/         [Daemon HTTP, schedulers, clientes externos y servicios]
+│   └── src/controllers/     [Nivel Meso: Slices por dominio]
+│       ├── games / movies / analytics / enrich
+│       └── sync / settings / live / events / backup
+└── apps/web/                [Showcase Web Next.js]
+    ├── src/app/api/[...path]/route.ts  [Reverse proxy dinámico + SSE]
+    └── src/components/      [Nivel Micro: Componentes < 300 LoC]
+        ├── brand / catalog / detail / analytics
+        └── layout / live / settings / ui
 ```
 
-1. **Nivel Macro (Monolito Modular):** Tres paquetes cohesivos en workspace Bun (`@repo/database`, `@repo/server`, `@repo/web`) sin sobrecoste de red entre microservicios.
-2. **Nivel Meso (Vertical Slice Architecture - VSA):** Casos de uso encapsulados por dominio (`games`, `movies`, `analytics`, `sync`, `enrich`, `backup`, `settings`, `live`) con contratos formales en `api_spec.md` y pruebas unitarias co-localizadas/por dominio.
-3. **Nivel Micro (Micro-MVC `< 300 LoC`):** Separación estricta entre controladores/rutas HTTP (`*.controller.ts`), validadores Zod, servicios puros (`*.service.ts`) y componentes de vista React atómicos (`< 300 LoC`).
+- **Nivel Macro (Monolito Modular):** Tres paquetes cohesivos (`@repo/database`, `@repo/server`, `@repo/web`) sin sobrecoste de red ni microservicios innecesarios.
+- **Nivel Meso (Slices por Dominio):** Casos de uso encapsulados por dominio con contratos documentados en [Especificación de API](./api_spec.md) y pruebas automatizadas por paquete/dominio.
+- **Nivel Micro (Componentes y Controladores):** Separación estricta entre controladores HTTP (`*.controller.ts`), validadores Zod, servicios puros (`*.service.ts`), repositorios y componentes React atómicos.
+- **Presupuesto de Líneas de Código:** Máximo **300 LoC** en componentes y slices de dominio; máximo **500 LoC** en general.
 
 ---
 
-## 📐 Diagrama de Arquitectura Interactivo (Archify)
+## Fronteras y ADRs
 
-El diagrama de componentes, fronteras y flujo de datos se mantiene como archivo HTML interactivo autónomo con SVG vectorial validado por **Archify**:
+### Puertos, Adaptadores e Invariantes de Dominio
 
-🔗 **Ver Diagrama:** [[PRJ_Notion_Rastreador_de_Entretenimiento_architecture_diagram.html|Abrir Diagrama de Arquitectura Interactivo (HTML)]]
+#### Invariantes Rectores
 
-*(Archivo en disco: `artifacts/architecture/architecture_diagram.html` | Fuente JSON: `artifacts/architecture/src/architecture_diagram.json`)*
+- **Inversión de Dependencias (DIP):** Los servicios de aplicación dependen de interfaces abstractas de integración y repositorio, desacoplando la lógica de negocio del proveedor HTTP o SDK concreto.
+- **Local-First & Offline Resilience:** La persistencia primaria reside en SQLite embebido (`entertainment.db`); la interfaz continúa operando aun ante caídas temporales de Notion, Steam o TMDB.
+- **Zero-Overwrite (Protección de Candados):** Las propiedades curadas manualmente por el usuario o en estados terminales (`Jugado`, `Vista`) están protegidas contra sobreescrituras de procesos automáticos.
+- **Fuzzy Deduplication & Anti-Split-Brain:** Normalización con `cleanGameTitle(title)` (idempotente: elimina marcas registradas, sufijos de plataforma y puntuación redundante) y similitud `computeSimilarityRatio(a, b)` (coeficiente Dice/Levenshtein, umbral `>= 0.85`) para reconciliar títulos entre Steam, TMDB y Notion sin duplicarlos.
+- **Exclusividad Local de IA:** Las propiedades inferidas por IA (`vibeTags`, `personalizedPitch`, `thematicTropes`, `completionEstimateWeeks`) se almacenan exclusivamente en `ai_enrichments` en SQLite; Notion jamás recibe columnas de IA.
+
+#### Puertos de Integración Externa (Driven Ports)
+
+| Puerto | Contrato Principal | Propósito |
+| :--- | :--- | :--- |
+| `INotionSyncClient` | `fetchModifiedPages`, `fetchAllPages`, `createPage`, `updatePageProperties`, `queryDatabase` | Lectura delta por `last_edited_time` y mutaciones atómicas sobre Notion REST API. |
+| `ISteamClient` | `getOwnedGames`, `getPlayerSummary`, `getAppDetails` | Biblioteca de juegos, actividad en vivo (`gameid`, `gameextrainfo`), portadas y géneros. |
+| `ITmdbClient` | `searchMovie`, `getMovieDetails` | Búsqueda de metadatos, pósters y sinopsis cinematográficas en español. |
+| `IWikipediaClient` | `searchArticleUrl` | Localización de enlaces canónicos en Wikipedia OpenSearch. |
+| `IHltbClient` | `searchDuration` | Estimaciones de duración principal (`hltbMain`) y completista (`hltbCompletionist`). |
+| `IAiProvider` | `generateEnrichment`, `testConnection` | Contrato polimórfico de inferencia IA (`AiPromptPayload` -> `AiEnrichmentResult`). Implementación activa: `IGeminiEnricher` / `GeminiClient` con salida JSON estructurada. |
+
+#### Puertos de Repositorio (SQLite / Prisma)
+
+| Repositorio | Operaciones Clave |
+| :--- | :--- |
+| `IGameRepository` | `findById`, `findByNotionPageId`, `findBySteamAppId`, `findByCleanTitle`, `upsert`, `list`, `updatePlaytime`, `updateStatus` |
+| `IMovieRepository` | `findById`, `findByNotionPageId`, `findByTmdbId`, `upsert`, `list`, `updateStatus` |
+| `ISessionRepository` | `findActiveSession`, `startSession`, `closeSession`, `getRecentSessions` |
+| `IDailyPlaytimeRepository` | `recordPlaytime`, `getTimeSeries` |
+| `IAiSettingsRepository` | `getSettings`, `updateSettings` (con `upsert` atómico sobre `id: "default"`) |
+| `IAiEnrichmentRepository` | `findByTarget`, `findManyByTargets` (batch anti-N+1), `getParsedEnrichment`, `upsert` |
+
+#### Servicios Núcleo y Costuras de Flujo de Datos
+
+- **`NotionSyncService`:** Ejecuta el sondeo incremental (`last_edited_time`) y la reconciliación completa (`forceFullSync`) actualizando SQLite sin alterar candados manuales.
+- **`SteamLiveService` & `PlaytimeTrackerService`:** Monitorean `GetPlayerSummaries` cada 60 segundos con debounce de gracia de 3 minutos; abren/cierran `game_sessions`, acumulan `daily_playtime`, promueven `"Por Jugar" -> "Jugando"` y disparan push inmediato hacia Notion.
+- **`SteamToNotionSyncService`:** Reconcilia horas acumuladas y estados locales/Steam hacia Notion, incluyendo registros `steam-auto-*`.
+- **`DaemonScheduler`:** Coordina la sincronización bootstrap diferida al arrancar y los ciclos periódicos bidireccionales.
+
+Flujos principales:
+1. **Ingesta Notion -> Local:** `Notion REST API` -> `INotionSyncClient` -> `NotionSyncService` -> `IGameRepository`/`IMovieRepository` -> `SQLite` -> evento SSE `catalog_updated`.
+2. **Monitor en Vivo Steam -> Local & Notion:** `Steam Web API` -> `ISteamClient` -> `SteamLiveService` -> `ISessionRepository` + `IDailyPlaytimeRepository` -> `SteamToNotionSyncService` -> `/api/live/status`.
+3. **Pipeline de Enriquecimiento IA:** `Game`/`Movie` -> `geminiEnricherService` -> `IAiProvider` -> `IAiEnrichmentRepository` (caché SQLite) -> Showcase Web.
 
 ---
 
-## 📚 Especificaciones Técnicas y Contratos Relacionados
+### ADR-001: Sincronización Bidireccional con Notion como SSoT
 
-- **Contrato de Datos y API:** [[PRJ_Notion_Rastreador_de_Entretenimiento_api_spec|Especificación de API y Modelos SQLite]]
-- **Abstracciones del Sistema y Código:** [[PRJ_Notion_Rastreador_de_Entretenimiento_abstractions|Abstracciones y Data Seams]]
-- **Sistema de Diseño y Tokens:** [[PRJ_Notion_Rastreador_de_Entretenimiento_design_system|Sistema de Diseño y Tokens UI/UX]]
+- **Estado:** Aceptado e implementado.
+- **Contexto:** Los cambios locales de tiempo jugado y estado (`"Jugando"`) sobrescribían `lastSyncAt`, provocando que el guardia anti-loop descartara ediciones reales hechas en Notion. Además, Notion trunca `last_edited_time` a precisión de minuto (`:00.000Z`), omitiendo ediciones dentro del mismo minuto.
+- **Decisión:**
+  - `gameRepository.updatePlaytime()` y `updateStatus()` no contaminan `lastSyncAt` en escrituras puramente locales; `lastSyncAt` solo se actualiza con `page.lastEditedTime` al reconciliar con Notion.
+  - `NotionSyncService` aplica un **lookback de 2 minutos (`120_000 ms`)** sobre `last_edited_time` y comparación estructural (`hasGameNotionDiff` / `hasMovieNotionDiff`) para detectar cambios dentro del mismo minuto.
+  - Serialización/mutex entre `syncGameToNotion(gameId)` (push inmediato al abrir/cerrar sesión Steam) y `syncSteamToNotion()` (push periódico o manual), usando fusión `Math.max` de horas locales y reconciliación de páginas `steam-auto-*`.
+  - `DaemonScheduler.runBidirectionalSyncCycle()` ejecuta Pull desde Notion seguido de Push desde Steam/SQLite; `POST /api/sync/notion` usa `forceFullSync: true` por defecto salvo que el caller envíe `false`.
+  - El botón **`Sync Notion`** en el header ejecuta explícitamente el flujo **Pull (Notion SSoT) -> Push (Web/Steam)**.
+
+### ADR-002: Resiliencia Docker y SQLite para Discos Lentos
+
+- **Estado:** Aceptado e implementado.
+- **Contexto:** En hosts con HDD o inicialización lenta del volumen `./data`, el contenedor del servidor fallaba antes de que `prisma db push` o los locks de SQLite se liberaran, generando errores de arranque y `ECONNREFUSED` en el proxy web.
+- **Decisión:**
+  - Configurar `PRAGMA journal_mode = WAL` y `PRAGMA busy_timeout = 15000` en el cliente SQLite.
+  - Implementar `waitForDatabase()` con backoff exponencial (`2s..15s`) y validación de esquema (`requireSchema` con verificación de tabla `games`).
+  - Levantar el servidor HTTP inmediatamente manteniendo la compuerta `databaseReady = false`: `GET /healthz` y `/api/*` devuelven `503` con `status: "waiting_for_db"` hasta que la base esté operativa, evitando abortar el proceso.
+  - Configurar `docker-entrypoint.sh` con hasta 20 reintentos de `prisma db push` y ampliar en `docker-compose.yml` el healthcheck (`start_period: 120s`, `retries: 12`).
+  - Reintentar en el reverse proxy de Next.js las peticiones idempotentes (`GET`/`HEAD`) ante respuestas transitorias `ECONNREFUSED`/`502`/`503`.
+
+### ADR-003: Plataforma Web Moderna y Presupuesto DOM
+
+- **Estado:** Aceptado e implementado.
+- **Contexto:** Las abstracciones manuales de modales (`modalStack`, bloqueo de `document.body.style.overflow`), listeners continuos de scroll y menús desplegables fuera de Top Layer degradaban accesibilidad, fluidez y mantenibilidad.
+- **Decisión:**
+  - Adoptar **`<dialog>` nativo** en Top Layer (`showModal()`, `useId()`, `closedby`, `overscroll-behavior: contain`, `@starting-style` + `allow-discrete`) unificando `DialogModal` e `ItemDetailModal`.
+  - Promover los menús de `CustomSelect` a **`popover="auto"`** con **CSS Anchor Positioning** (`anchorName`, `positionAnchor`, `position-area: block-end span-inline-end`) y respaldo `@supports`.
+  - Sincronizar el tema dual mediante **`color-scheme: light dark`**, exportación `Viewport`, **View Transitions** circulares (`--vt-x`, `--vt-y`, `--vt-r`) retirando `.vt-active` en `transition.finished`, y scrollbars W3C (`scrollbar-color`, `scrollbar-width: thin`).
+  - Usar raíz semántica **`<article>`** con botón estirado `.card-action::after` + `:has(.card-action)`, landmark **`<search>`**, centinela **`IntersectionObserver`** en `ScrollToTop`, capa GPU `body::before`, `toSorted()` y `decoding="async"`.
+  - Mantener el presupuesto DOM en **`< 800` nodos óptimo** y **`< 1400` nodos fatal** (referencia medida: **443 nodos** en shell estático; **1,006 nodos** con 12 tarjetas + Hero).
+
+### ADR-004: Arquitectura Multi-Proveedor de IA Soberana
+
+- **Estado:** Propuesto (roadmap futuro; actualmente **Google Gemini** permanece como proveedor único activo por defecto).
+- **Contexto:** Aunque Google Gemini cubre el enriquecimiento en español con alta calidad, existen escenarios que requieren inferencia 100% offline/privada (**Ollama** local), ultra-baja latencia (**Groq**), optimización de costos (**DeepSeek**) y conmutación automática ante errores de cuota o red.
+- **Decisión propuesta:**
+  - Aprovechar el esquema ya preparado en Prisma (`AiSettings` con `activeProvider`, `geminiApiKey`, `deepseekApiKey`, `groqApiKey`, `ollamaBaseUrl`, `selectedModel`, `temperature`; y `AiEnrichment` con `provider`, `modelUsed`, `rawResponse`).
+  - Introducir el patrón **Adapter & Factory** mediante la interfaz `IAiProviderClient` (`providerId`, `generateEnrichment`, `testConnection`) y `AiProviderFactory`, implementando adaptadores `GeminiClient`, `GroqClient`, `DeepSeekClient` y `OllamaClient`.
+  - Mantener compatibilidad directa con los contratos existentes `GET /api/settings/ai`, `PUT /api/settings/ai` y `POST /api/settings/ai/test` (ver [AI y Configuración](./api/ai_settings.md)).
+  - Estrategia de fallback automático: si el proveedor activo falla por timeout, `ECONNREFUSED` o HTTP `429`, conmutar al proveedor secundario (Gemini) antes de persistir el resultado en SQLite.
+
+```mermaid
+flowchart TD
+    REQ["Solicitud de Enriquecimiento IA"] --> FACTORY["AiProviderFactory"]
+    FACTORY --> ACTIVE["Proveedor Activo (Ollama / Groq / DeepSeek)"]
+    ACTIVE -->|"Éxito"| DB[("Guardar en SQLite (ai_enrichments)")]
+    ACTIVE -->|"Timeout / 429 / ECONNREFUSED"| FALLBACK["Fallback Secundario (Google Gemini)"]
+    FALLBACK --> DB
+```
+
+- **Fases futuras de adopción:**
+  1. Implementar adaptadores `GroqClient`, `DeepSeekClient` y `OllamaClient` bajo `IAiProviderClient` con prompts JSON deterministas.
+  2. Conectar la selección dinámica y validación en caliente en `settings.controller.ts` (`PUT /api/settings/ai` y `POST /api/settings/ai/test`).
+  3. Añadir selector de proveedor con test de latencia en `TelemetryModal.tsx`.
+  4. Incorporar suite de pruebas unitarias con mocks HTTP para cada adaptador.
+
+---
+
+## Documentos Relacionados
+
+- [Especificación de API](./api_spec.md)
+- [Sistema de Diseño](./design_system.md)
+- [Visión General del Proyecto](../project_overview.md)
