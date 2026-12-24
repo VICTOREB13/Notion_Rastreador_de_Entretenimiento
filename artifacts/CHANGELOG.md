@@ -10,11 +10,15 @@ tags: [proyecto, changelog, entretenimiento, semver, release]
 
 Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y [Semantic Versioning](https://semver.org/lang/es/).
 
-> **Serie Activa (`v2.x`):** El corte histórico inicial de la serie `v1.x` se conserva en [Changelog Histórico v1](./CHANGELOG_v1.md).
+> **Serie Activa (`v3.x`):** El corte histórico inicial de la serie `v1.x` se conserva en [Changelog Histórico v1](./CHANGELOG_v1.md).
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [3.0.0] - 2026-12-24 (Go Daemon, Notion-first SSoT, Vitrina Allo & Pure Bun Docker/CD)
 
 ### Added
 - **Cutover Completo del Daemon a Go Puro (`services/daemon/`):**
