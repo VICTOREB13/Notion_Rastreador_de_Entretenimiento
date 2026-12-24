@@ -8,7 +8,7 @@ tags: [proyecto, api-spec, entretenimiento, sdd, vsa, hono, sqlite]
 
 # Especificación de API y Modelos de Datos
 
-> **Living Doc (Índice Particionado):** Resume los modelos compartidos de SQLite, el esquema de Notion y las integraciones externas, y enlaza a cada especificación de dominio donde residen los **24 contratos HTTP/SSE exactos** exportados por `packages/server/src/app.ts` (`AppType`).
+> **Living Doc (Índice Particionado):** Resume los modelos compartidos de SQLite, el esquema de Notion y las integraciones externas, y enlaza a cada especificación de dominio donde residen los **25 contratos HTTP/SSE exactos** servidos por el daemon (`packages/server/src/app.ts` y `services/daemon/`).
 
 ## Dominios
 
@@ -20,7 +20,7 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 | **Películas** | `/api/movies` | 6 | [API de Películas](./api/movies.md) |
 | **Live, Sync y Eventos SSE** | `/api/live`, `/api/sync`, `/api/events` | 5 | [API de Live, Sync y Eventos](./api/sync_live.md) |
 | **Configuración, IA y Batch** | `/api/settings`, `/api/enrich` | 5 | [API de Configuración e IA](./api/ai_settings.md) |
-| **Sistema, Analítica y Respaldo** | `/healthz`, `/api/analytics`, `/api/backup` | 3 | [API de Sistema y Analítica](./api/system_analytics.md) |
+| **Sistema, Analítica, Respaldo y Media** | `/healthz`, `/api/analytics`, `/api/backup`, `/api/media` | 4 | [API de Sistema y Analítica](./api/system_analytics.md) |
 
 ---
 
@@ -46,7 +46,7 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 - `steamAppId` (`Int?`, Indexed)
 - `playtimeForever` (`Float`, default `0.0`), `playtimeNotion` (`Float`, default `0.0`)
 - `hltbMain` (`Float?`), `hltbCompletionist` (`Float?`)
-- `coverUrl` (`String?`), `link` (`String?`), `platform` (`String`, default `"PC"`)
+- `coverUrl` (`String?`), `coverExpiryAt` (`String?`), `coverLocalPath` (`String?`), `pendingPush` (`Boolean`, default `false`), `link` (`String?`), `platform` (`String`, default `"PC"`)
 - `genres` (`String` JSON array, default `"[]"`), `notionGenres` (`String` JSON array, default `"[]"`)
 - `rating` (`Float?`, escala `1.0` a `5.0`)
 - `completedAt` (`String?`), `completionDate` (`String?`, alias histórico), `startDate` (`String?`)
@@ -61,7 +61,7 @@ Cada endpoint existe en una sola fuente canónica dentro de `./api/`:
 - `notionPageId` (`String`, Unique, Indexed)
 - `title` (`String`), `cleanTitle` (`String`, Indexed)
 - `tmdbId` (`Int?`, Indexed)
-- `posterUrl` (`String?`), `overview` (`String?`), `wikiUrl` (`String?`)
+- `posterUrl` (`String?`), `coverExpiryAt` (`String?`), `coverLocalPath` (`String?`), `pendingPush` (`Boolean`, default `false`), `overview` (`String?`), `wikiUrl` (`String?`)
 - `genres` (`String` JSON array, default `"[]"`)
 - `status` (`String`: `"Por Ver" | "Viendo" | "Vista"`, default `"Por Ver"`, Indexed)
 - `year` (`Int?`), `lastSyncAt` (`DateTime?`), `createdAt` (`DateTime`), `updatedAt` (`DateTime`)

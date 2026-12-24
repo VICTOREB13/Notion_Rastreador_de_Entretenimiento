@@ -8,7 +8,7 @@ tags: [proyecto, api-spec, healthz, analytics, backup, entretenimiento]
 
 # API de Sistema, Analítica y Respaldo
 
-> Rutas: `/healthz` en `packages/server/src/app.ts`; controladores `analytics.controller.ts` y `backup.controller.ts` en `packages/server/src/controllers/`. Índice general en [Especificación de API](../api_spec.md).
+> Rutas: `/healthz` en `services/daemon/cmd/daemon/main.go` y `packages/server/src/app.ts`; analítica, respaldo y caché de portadas Notion en `services/daemon/internal/features/{analytics,backup,media}/`. Índice general en [Especificación de API](../api_spec.md).
 
 ## Modelos
 
@@ -117,7 +117,17 @@ tags: [proyecto, api-spec, healthz, analytics, backup, entretenimiento]
   }
 }
 ```
-- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": "Error al generar respaldo de base de datos: ..." }`).
+- **Errores:** `500 Internal Server Error` (`{ "success": false, "error": "Error al generar respaldo de base de datos." }`).
+
+### GET /api/media/notion/:entity/:id
+
+- **Descripción:** Proxy y caché local de portadas de Notion/externas almacenadas en `COVERS_DIR`. Si la imagen no existe en disco o su firma S3/Notion expiró (`coverExpiryAt`), descarga la imagen remota (refrescando la URL desde Notion cuando corresponde), persiste `coverLocalPath` y `coverExpiryAt` en SQLite y la sirve con `Cache-Control`.
+- **Parámetros de ruta:**
+  - `entity`: `"games"` o `"movies"` (acepta singular `"game"` / `"movie"`).
+  - `id`: identificador `id` o slug `cleanTitle`.
+- **Cabeceras de respuesta:** `Content-Type: image/*`, `Cache-Control: public, max-age=3600`.
+- **Respuesta `200 OK`:** Flujo binario de la imagen almacenada en caché local.
+- **Errores:** `400 Bad Request` si `entity` es inválida; `404 Not Found` si la entidad o portada no existe; `502 Bad Gateway` si falla la descarga remota.
 
 ---
 
